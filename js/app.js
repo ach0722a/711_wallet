@@ -331,14 +331,86 @@ class AppController {
 
     const btnCleanDepleted = document.getElementById('btn-clean-depleted');
     if (btnCleanDepleted) {
-      btnCleanDepleted.addEventListener('click', async () => {
-        if (confirm('確定要批次清理所有餘額為 0 的已用完卡片嗎？')) {
-          const count = await window.cardStorage.deleteDepletedCards();
-          this.refreshUI();
-          this.showToast(`🧹 已清理 ${count} 張已用完卡片`, 'info');
+      btnCleanDepleted.addEventListener('click', () => {
+        this.handleCleanDepletedClick();
+      });
+    }
+
+    const cleanModal = document.getElementById('clean-depleted-modal');
+    if (cleanModal) {
+      cleanModal.addEventListener('click', (e) => {
+        if (e.target === cleanModal) {
+          this.closeCleanDepletedModal();
         }
       });
     }
+
+    const btnCloseCleanDepleted = document.getElementById('btn-close-clean-depleted');
+    if (btnCloseCleanDepleted) {
+      btnCloseCleanDepleted.addEventListener('click', () => {
+        this.closeCleanDepletedModal();
+      });
+    }
+
+    const btnCancelCleanDepleted = document.getElementById('btn-cancel-clean-depleted');
+    if (btnCancelCleanDepleted) {
+      btnCancelCleanDepleted.addEventListener('click', () => {
+        this.closeCleanDepletedModal();
+      });
+    }
+
+    const btnConfirmCleanDepleted = document.getElementById('btn-confirm-clean-depleted');
+    if (btnConfirmCleanDepleted) {
+      btnConfirmCleanDepleted.addEventListener('click', async () => {
+        await this.confirmCleanDepleted();
+      });
+    }
+  }
+
+  formatCleanDepletedMessage(summary) {
+    return `會刪除 ${summary.totalCount} 張：金額卡 ${summary.moneyCount} 張、已兌換商品券 ${summary.redeemedItemCount} 張；未兌換的不會刪`;
+  }
+
+  async handleCleanDepletedClick() {
+    const summary = window.cardStorage.getDepletedCardsSummary();
+    if (summary.totalCount === 0) {
+      this.showToast('目前沒有可清理的已用完卡片', 'info');
+      return;
+    }
+
+    const message = this.formatCleanDepletedMessage(summary);
+    const modal = document.getElementById('clean-depleted-modal');
+    const messageEl = document.getElementById('clean-depleted-message');
+
+    if (modal && messageEl) {
+      messageEl.textContent = message;
+      modal.classList.add('active');
+      return;
+    }
+
+    if (confirm(message)) {
+      await this.executeCleanDepleted();
+    }
+  }
+
+  closeCleanDepletedModal() {
+    const modal = document.getElementById('clean-depleted-modal');
+    if (modal) modal.classList.remove('active');
+  }
+
+  async confirmCleanDepleted() {
+    this.closeCleanDepletedModal();
+    await this.executeCleanDepleted();
+  }
+
+  async executeCleanDepleted() {
+    const count = await window.cardStorage.deleteDepletedCards();
+    this.refreshUI();
+    if (count === 0) {
+      this.showToast('目前沒有可清理的已用完卡片', 'info');
+      return;
+    }
+    this.showToast(`🧹 已清理 ${count} 張已用完卡片`, 'info');
   }
 
   refreshUI() {

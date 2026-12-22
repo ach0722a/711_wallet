@@ -19,7 +19,7 @@
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 
   <!-- 應用樣式表 -->
-  <link rel="stylesheet" href="css/style.css?v=17.0">
+  <link rel="stylesheet" href="css/style.css?v=18.0">
 </head>
 <body>
 
@@ -457,6 +457,21 @@
     </div>
   </div>
 
+  <!-- 清理已用完卡片確認彈窗 -->
+  <div class="modal-overlay confirm-modal-overlay" id="clean-depleted-modal" role="dialog" aria-modal="true" aria-labelledby="clean-depleted-title">
+    <div class="backup-modal-content confirm-modal-content">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h2 class="backup-title" id="clean-depleted-title">🧹 確認清理已用完卡片</h2>
+        <button type="button" class="btn-close-sheet" id="btn-close-clean-depleted" aria-label="關閉">✕</button>
+      </div>
+      <p class="confirm-modal-message" id="clean-depleted-message"></p>
+      <div class="sheet-footer-actions">
+        <button type="button" class="btn-sheet-action btn-secondary-action" id="btn-cancel-clean-depleted">取消</button>
+        <button type="button" class="btn-sheet-action btn-danger-action" id="btn-confirm-clean-depleted">確定刪除</button>
+      </div>
+    </div>
+  </div>
+
   <!-- =======================================================================
        設定彈窗 (Settings Modal)：通路品牌 / 檢查規則 / Firebase 雲端同步
        ======================================================================= -->
@@ -555,12 +570,12 @@
   </div>
 
   <!-- 應用程式邏輯腳本 (附帶版本號破除快取) -->
-  <script src="js/storage.js?v=17.0"></script>
-  <script src="js/scanner.js?v=17.0"></script>
-  <script src="js/barcode-view.js?v=17.0"></script>
-  <script src="js/repair-tool.js?v=17.0"></script>
-  <script src="js/cloud-sync.js?v=17.0"></script>
-  <script src="js/settings.js?v=17.0"></script>
-  <script src="js/app.js?v=17.0"></script>
+  <script src="js/storage.js?v=18.0"></script>
+  <script src="js/scanner.js?v=18.0"></script>
+  <script src="js/barcode-view.js?v=18.0"></script>
+  <script src="js/repair-tool.js?v=18.0"></script>
+  <script src="js/cloud-sync.js?v=18.0"></script>
+  <script src="js/settings.js?v=18.0"></script>
+  <script src="js/app.js?v=18.0"></script>
 </body>
 </html>
