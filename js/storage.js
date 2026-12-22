@@ -58,6 +58,53 @@ function compilePattern(pattern) {
   }
 }
 
+// 解析有效的有限數值 (排除 null / undefined / 空字串 / 布林 / NaN / Infinity)
+function parseFiniteNumber(value) {
+  if (value === null || value === undefined || typeof value === 'boolean') return null;
+  if (typeof value === 'string' && value.trim() === '') return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+
+// 依既有資料規則判斷卡片類型：'item' (商品兌換券) | 'money' (金額卡) | 'unknown' (無法辨識，保守保留)
+// 既有程式以 cardType === 'item' 區分商品券，舊資料 (如 batchAddCards 或早期金額卡) 可能沒有 cardType 欄位；
+// 若缺少 cardType 但帶有商品券欄位特徵 (非空 itemName 或布林 isRedeemed)，或缺乏有效數值 balance，皆視為 unknown 保守保留
+function classifyCardForCleanup(card) {
+  if (!card || typeof card !== 'object') return 'unknown';
+
+  if (card.cardType === 'item') return 'item';
+  if (card.cardType === 'money') return 'money';
+
+  if (card.cardType !== undefined && card.cardType !== null && card.cardType !== '') {
+    return 'unknown';
+  }
+
+  const hasItemName = typeof card.itemName === 'string' && card.itemName.trim() !== '';
+  const hasIsRedeemed = typeof card.isRedeemed === 'boolean';
+  if (hasItemName || hasIsRedeemed) {
+    return 'unknown';
+  }
+
+  if (parseFiniteNumber(card.balance) === null) {
+    return 'unknown';
+  }
+
+  return 'money';
+}
+
+// 判斷單張卡片是否已用完 (商品券只看 isRedeemed === true；金額卡看有效數值 balance <= 0；不明舊資料保守保留)
+function isDepletedCard(card) {
+  const type = classifyCardForCleanup(card);
+  if (type === 'item') {
+    return card.isRedeemed === true;
+  }
+  if (type === 'money') {
+    const balance = parseFiniteNumber(card.balance);
+    return balance !== null && balance <= 0;
+  }
+  return false;
+}
+
 class CardStorage {
   constructor() {
     this.cards = [];
@@ -549,16 +596,51 @@ class CardStorage {
     return true;
   }
 
+  // 判斷單張卡片是否為可清理的已用完卡片
+  isDepletedCard(card) {
+    return isDepletedCard(card);
+  }
+
+  // 統計待清理的已用完卡片明細 (確認視窗與實際刪除共用同一套判定邏輯)
+  getDepletedCardsSummary() {
+    const moneyCards = [];
+    const redeemedItemCards = [];
+
+    for (const card of this.cards) {
+      if (!this.isDepletedCard(card)) continue;
+      if (classifyCardForCleanup(card) === 'item') {
+        redeemedItemCards.push(card);
+      } else {
+        moneyCards.push(card);
+      }
+    }
+
+    const cards = [...moneyCards, ...redeemedItemCards];
+    return {
+      totalCount: cards.length,
+      moneyCount: moneyCards.length,
+      redeemedItemCount: redeemedItemCards.length,
+      cards,
+      ids: cards.map(c => c.id)
+    };
+  }
+
   // 批次刪除已用完卡片
   async deleteDepletedCards() {
-    const initialCount = this.cards.length;
-    this.markDeleted(this.cards.filter(c => !(c.balance > 0)).map(c => c.id));
-    this.cards = this.cards.filter(c => c.balance > 0);
-    const deletedCount = initialCount - this.cards.length;
-    if (deletedCount > 0) {
-      await this.persist();
+    const summary = this.getDepletedCardsSummary();
+    if (summary.totalCount === 0) {
+      return 0;
     }
-    return deletedCount;
+
+    const deleteSet = new Set(summary.cards);
+    const idsToMark = summary.cards
+      .map(c => c.id)
+      .filter(id => id !== undefined && id !== null && id !== '');
+
+    this.markDeleted(idsToMark);
+    this.cards = this.cards.filter(c => !deleteSet.has(c));
+    await this.persist();
+    return summary.totalCount;
   }
 
   // 清空所有卡片
@@ -699,5 +781,18 @@ class CardStorage {
 }
 
 // 建立全域單例物件
-window.cardStorage = new CardStorage();
-window.DEFAULT_BRAND = DEFAULT_BRAND;
+if (typeof window !== 'undefined') {
+  window.cardStorage = new CardStorage();
+  window.DEFAULT_BRAND = DEFAULT_BRAND;
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    CardStorage,
+    STORAGE_KEY,
+    DELETED_KEY,
+    parseFiniteNumber,
+    classifyCardForCleanup,
+    isDepletedCard
+  };
+}
