@@ -18,7 +18,18 @@ class AppController {
 
   async init() {
     await window.cardStorage.init();
-    window.cardStorage.onExternalSync = () => this.refreshUI();
+    this.applyTheme(window.cardStorage.settings.theme || 'dark');
+    if (window.matchMedia) {
+      window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+        if ((window.cardStorage.settings.theme || 'dark') === 'system') {
+          this.applyTheme('system');
+        }
+      });
+    }
+    window.cardStorage.onExternalSync = () => {
+      this.applyTheme(window.cardStorage.settings.theme || 'dark');
+      this.refreshUI();
+    };
     window.cardStorage.onStorageWarning = (msg) => this.showToast('⚠️ ' + msg, 'warning');
     this.bindEvents();
     window.settingsPanel.bindEvents();
@@ -233,6 +244,25 @@ class AppController {
     if (repairBtn) {
       repairBtn.addEventListener('click', () => window.barcodeRepairTool.openModal());
     }
+
+    // 從卡片詳情開啟編輯表單
+    const editCurrentBtn = document.getElementById('btn-edit-current-card');
+    if (editCurrentBtn) {
+      editCurrentBtn.addEventListener('click', () => {
+        const current = window.barcodePresenter.currentCard;
+        if (current) {
+          const cardId = current.id;
+          window.barcodePresenter.closeModal();
+          this.openCardFormModal(cardId);
+        }
+      });
+    }
+
+    // 卡片新增／編輯表單事件
+    this.bindCardFormEvents();
+
+    // 所有彈窗支援點擊遮罩背景與 ESC 鍵關閉
+    this.bindModalDismissEvents();
 
     // 從卡片詳情開啟條碼修復
     const repairCurrentBtn = document.getElementById('btn-repair-current-card');
@@ -607,82 +637,49 @@ class AppController {
       const isItem = card.cardType === 'item';
       const isDepleted = card.status === 'depleted';
       const primaryCode = card.code1 || card.code || '';
-      const formattedCode = this.escapeHTML(window.barcodePresenter.formatCardCode(primaryCode));
-      const safeCode2 = this.escapeHTML(card.code2 || '');
+      const tail4 = primaryCode.length > 4 ? `…${primaryCode.slice(-4)}` : primaryCode;
       const safeId = this.escapeHTML(card.id);
       const percent = card.faceValue > 0 ? Math.min(100, Math.round((card.balance / card.faceValue) * 100)) : 0;
       const isDual = Boolean(card.code2);
       const brand = window.cardStorage.getCardBrand(card);
+      const isDefault711 = brand.id === (window.DEFAULT_BRAND || '711');
+      const stripeStyle = isDefault711 ? '' : `style="background: ${this.escapeHTML(brand.color)};"`;
 
       return `
-        <div class="card-item ${isDepleted ? 'card-depleted' : ''}" data-card-id="${safeId}">
-          <div class="card-top-stripe"></div>
-          
-          <div class="card-header-row">
-            <div class="card-title-group">
-              <span class="card-brand-badge" style="background: ${this.escapeHTML(brand.color)};">${this.escapeHTML(brand.label)}</span>
-              ${isItem ? '<span class="card-brand-badge">🎁 兌換</span>' : ''}
-              <span class="card-name-text">${this.escapeHTML(card.name)}</span>
-              ${isDual ? '<span class="badge-dual-tag">雙段</span>' : ''}
-              ${(card.photoUrl || card.hasPhoto) ? '<span class="badge-dual-tag" style="background: rgba(0,129,72,0.2); color: #00FF88; border-color: rgba(0,255,136,0.3);">📷 照片</span>' : ''}
-            </div>
-            <span class="card-status-pill ${isDepleted ? 'status-depleted' : 'status-active'}">
-              ${isItem ? (card.isRedeemed ? '已使用' : '未兌換') : (isDepleted ? '已用完' : '使用中')}
-            </span>
-          </div>
-
-          <div class="card-code-display">
-            <span class="code-digits">${formattedCode}</span>
-            ${safeCode2 ? `<span class="code-sub-badge">檢核: ${safeCode2}</span>` : ''}
-          </div>
-
-          <div class="card-barcode-preview">
-            <svg class="mini-barcode-svg" data-code="${this.escapeHTML(primaryCode)}" data-format="${this.escapeHTML(card.format || 'CODE128')}" height="36"></svg>
-          </div>
-
-          ${isItem ? `
-            <div class="card-item-voucher-row">
-              <div class="voucher-info">
-                <span class="voucher-tag">🎁 商品兌換項目</span>
-                <div class="voucher-name">${this.escapeHTML(card.name)}</div>
+        <div class="card-item card-compact ${isDepleted ? 'card-depleted' : ''}" data-card-id="${safeId}" role="button" tabindex="0">
+          <div class="card-top-stripe" ${stripeStyle}></div>
+          <div class="card-compact-body">
+            <div class="card-compact-left">
+              <div class="card-title-group">
+                <span class="card-brand-badge" style="background: ${this.escapeHTML(brand.color)};">${this.escapeHTML(brand.label)}</span>
+                <span class="card-name-text">${this.escapeHTML(card.name)}</span>
               </div>
-              <div class="voucher-status-box">
-                <span class="${card.isRedeemed ? 'text-depleted' : 'text-active'}" style="font-size:14px; font-weight:800;">
-                  ${card.isRedeemed ? '✔ 已兌換完畢' : '⏳ 待門市兌換'}
+              <div class="card-compact-meta">
+                <span class="code-tail">${this.escapeHTML(tail4)}</span>
+                ${isDual ? '<span class="badge-dual-tag">雙段</span>' : ''}
+                ${(card.photoUrl || card.hasPhoto) ? '<span class="badge-dual-tag badge-photo-tag">📷</span>' : ''}
+                ${card.note ? `<span class="card-note-snippet">${this.escapeHTML(card.note)}</span>` : ''}
+              </div>
+            </div>
+            <div class="card-compact-right">
+              ${isItem ? `
+                <span class="card-status-pill ${isDepleted ? 'status-depleted' : 'status-active'}">
+                  ${card.isRedeemed ? '✔ 已兌換' : '🎁 待兌換'}
                 </span>
-              </div>
-            </div>
-          ` : `
-            <div class="card-balance-row">
-              <div class="balance-info">
-                <span class="balance-label">剩餘餘額</span>
-                <span class="balance-value ${isDepleted ? 'text-depleted' : 'text-active'}">$${card.balance}</span>
-              </div>
-              <div class="facevalue-info">
-                <span class="facevalue-label">原面額 $${card.faceValue}</span>
-                <div class="balance-bar-container">
-                  <div class="balance-bar-fill" style="width: ${percent}%;"></div>
+              ` : `
+                <div class="balance-value ${isDepleted ? 'text-depleted' : 'text-active'}">$${Number(card.balance || 0).toLocaleString()}</div>
+                <div class="facevalue-mini">
+                  <span>面額 $${Number(card.faceValue || 0).toLocaleString()}</span>
+                  <div class="balance-bar-container">
+                    <div class="balance-bar-fill" style="width: ${percent}%;"></div>
+                  </div>
                 </div>
-              </div>
+              `}
             </div>
-          `}
-
-          <div class="card-action-bar">
-            <button type="button" class="btn-card-action btn-show-barcode">
-              ${isItem ? '📱 出示條碼 / 標記已使用' : '📱 出示條碼 / 扣款'}
-            </button>
           </div>
         </div>
       `;
     }).join('');
-
-    setTimeout(() => {
-      container.querySelectorAll('.mini-barcode-svg').forEach(svg => {
-        const code = svg.dataset.code;
-        const fmt = svg.dataset.format || 'CODE128';
-        window.barcodePresenter.renderBarcode(svg, code, fmt, 36);
-      });
-    }, 50);
   }
 
   async openScannerModal() {
@@ -939,77 +936,217 @@ class AppController {
     this.refreshUI();
   }
 
-  openManualAddModal() {
-    const storage = window.cardStorage;
-    const brands = storage.getBrands();
+  applyTheme(theme = 'dark') {
+    let resolved = theme;
+    if (theme === 'system' && window.matchMedia) {
+      resolved = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    }
+    document.documentElement.setAttribute('data-theme', resolved === 'light' ? 'light' : 'dark');
+  }
 
-    let brand = brands[0];
-    if (brands.length > 1) {
-      const brandMenu = brands.map((b, i) => `${i + 1}. ${b.label}`).join('\n');
-      const brandChoice = prompt(`請選擇條碼通路：\n${brandMenu}`, '1');
-      if (brandChoice === null) return;
-      brand = brands[Number(brandChoice) - 1];
-      if (!brand) {
-        this.showToast('❌ 沒有這個通路選項', 'error');
-        return;
+  bindModalDismissEvents() {
+    const backdropPairs = [
+      ['card-detail-modal', () => window.barcodePresenter.closeModal()],
+      ['repair-modal', () => window.barcodeRepairTool.closeModal()],
+      ['backup-modal', () => this.closeBackupModal()],
+      ['settings-modal', () => window.settingsPanel.close()],
+      ['card-form-modal', () => this.closeCardFormModal()]
+    ];
+    for (const [id, closeFn] of backdropPairs) {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('click', (e) => {
+          if (e.target === el) closeFn();
+        });
       }
     }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const isOpen = (id) => document.getElementById(id)?.classList.contains('active');
+      if (isOpen('photo-lightbox-modal')) return window.barcodePresenter.closePhotoLightbox();
+      if (isOpen('fullscreen-barcode-modal')) return window.barcodePresenter.closeFullscreenBarcode();
+      if (isOpen('clean-depleted-modal')) return this.closeCleanDepletedModal();
+      if (isOpen('album-import-modal')) return this.closeAlbumImportModal();
+      if (isOpen('card-form-modal')) return this.closeCardFormModal();
+      if (isOpen('card-detail-modal')) return window.barcodePresenter.closeModal();
+      if (isOpen('repair-modal')) return window.barcodeRepairTool.closeModal();
+      if (isOpen('settings-modal')) return window.settingsPanel.close();
+      if (isOpen('backup-modal')) return this.closeBackupModal();
+      if (isOpen('scanner-modal')) return this.closeScannerModal();
+    });
+  }
+
+  bindCardFormEvents() {
+    const form = document.getElementById('card-form');
+    const closeBtn = document.getElementById('btn-close-card-form');
+    const cancelBtn = document.getElementById('btn-cancel-card-form');
+    const brandSelect = document.getElementById('card-form-brand');
+
+    if (closeBtn) closeBtn.addEventListener('click', () => this.closeCardFormModal());
+    if (cancelBtn) cancelBtn.addEventListener('click', () => this.closeCardFormModal());
+    if (brandSelect) {
+      brandSelect.addEventListener('change', () => this.syncCardFormFields());
+    }
+
+    document.querySelectorAll('#card-form-type-group .chip-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('card-form-type').value = btn.dataset.cardType;
+        this.syncCardFormFields();
+      });
+    });
+
+    if (form) {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        await this.submitCardForm();
+      });
+    }
+  }
+
+  openManualAddModal() {
+    this.openCardFormModal(null);
+  }
+
+  openCardFormModal(cardId = null) {
+    const modal = document.getElementById('card-form-modal');
+    if (!modal) return;
+    const storage = window.cardStorage;
+    const brands = storage.getBrands();
+    const brandSelect = document.getElementById('card-form-brand');
+    if (brandSelect) {
+      brandSelect.innerHTML = brands.map(b => `<option value="${this.escapeHTML(b.id)}">${this.escapeHTML(b.label)}</option>`).join('');
+    }
+
+    const card = cardId ? storage.getCard(cardId) : null;
+    document.getElementById('card-form-title').textContent = card ? '✏️ 編輯卡片資料' : '➕ 手動新增卡片';
+    document.getElementById('card-form-id').value = card ? card.id : '';
+    document.getElementById('card-form-brand').value = card
+      ? storage.getCardBrand(card).id
+      : (this.currentBrand !== 'all' ? this.currentBrand : brands[0].id);
+    document.getElementById('card-form-type').value = card ? (card.cardType || 'money') : 'money';
+    document.getElementById('card-form-code1').value = card ? (card.code1 || card.code || '') : '';
+    document.getElementById('card-form-code2').value = card ? (card.code2 || '') : '';
+    document.getElementById('card-form-facevalue').value = card ? (card.faceValue || 0) : 100;
+    document.getElementById('card-form-balance').value = card ? (card.balance || 0) : 100;
+    document.getElementById('card-form-name').value = card ? (card.name || '') : '';
+    document.getElementById('card-form-note').value = card ? (card.note || '') : '';
+
+    const balField = document.getElementById('card-form-balance-field');
+    if (balField) balField.style.display = card ? '' : 'none';
+
+    this.syncCardFormFields();
+    modal.classList.add('active');
+    document.body.style.overflow = 'hidden';
+  }
+
+  syncCardFormFields() {
+    const brandId = document.getElementById('card-form-brand')?.value;
+    const brand = window.cardStorage.getBrand(brandId);
+    const cardType = document.getElementById('card-form-type')?.value || 'money';
     const isDual = brand.mode === 'dual';
+    const isItem = cardType === 'item';
 
-    const rawCode1 = prompt(isDual
-      ? `【第一段】請輸入 ${brand.label} 主卡號條碼：`
-      : `請輸入 ${brand.label} 條碼內容：`);
-    if (!rawCode1 || !rawCode1.trim()) return;
+    document.querySelectorAll('#card-form-type-group .chip-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.cardType === cardType);
+    });
+    const code1Label = document.getElementById('card-form-code1-label');
+    if (code1Label) code1Label.textContent = isDual ? `第一段 (${brand.label} 主卡號條碼)` : `${brand.label} 條碼內容`;
+    const code2Field = document.getElementById('card-form-code2-field');
+    if (code2Field) code2Field.style.display = isDual ? '' : 'none';
+    const moneyFields = document.getElementById('card-form-money-fields');
+    if (moneyFields) moneyFields.style.display = isItem ? 'none' : '';
+  }
 
+  closeCardFormModal() {
+    const modal = document.getElementById('card-form-modal');
+    if (modal) modal.classList.remove('active');
+    document.body.style.overflow = '';
+  }
+
+  async submitCardForm() {
+    const storage = window.cardStorage;
+    const cardId = document.getElementById('card-form-id').value.trim();
+    const brandId = document.getElementById('card-form-brand').value;
+    const brand = storage.getBrand(brandId);
+    const cardType = document.getElementById('card-form-type').value === 'item' ? 'item' : 'money';
+
+    const rawCode1 = document.getElementById('card-form-code1').value;
     const code1 = storage.normalizeCode(brand, rawCode1);
+    if (!code1) {
+      this.showToast('⚠️ 請輸入條碼內容', 'warning');
+      return;
+    }
     if (!storage.matchesCode1(brand, code1)) {
-      this.showToast(`❌ 條碼不符合 ${brand.label} 的第一段規則 (${brand.code1Pattern})，可到 ⚙️ 設定調整`, 'error');
+      this.showToast(`❌ 條碼不符合 ${brand.label} 的第一段規則，可至 ⚙️ 設定調整`, 'error');
       return;
     }
 
-    let code2 = '';
-    if (isDual) {
-      const rawCode2 = prompt('【第二段】請輸入檢核碼條碼 (無請留空)：', '');
-      code2 = rawCode2 ? storage.normalizeCode(brand, rawCode2) : '';
-      if (code2 && !storage.matchesCode2(brand, code2)) {
-        this.showToast(`❌ 檢核碼不符合 ${brand.label} 的第二段規則 (${brand.code2Pattern})，可到 ⚙️ 設定調整`, 'error');
-        return;
+    const rawCode2 = document.getElementById('card-form-code2').value;
+    const code2 = brand.mode === 'dual' && rawCode2 ? storage.normalizeCode(brand, rawCode2) : '';
+    if (code2 && !storage.matchesCode2(brand, code2)) {
+      this.showToast(`❌ 檢核碼不符合 ${brand.label} 的第二段規則，可至 ⚙️ 設定調整`, 'error');
+      return;
+    }
+
+    const rawFace = document.getElementById('card-form-facevalue').value.trim();
+    const rawBal = document.getElementById('card-form-balance').value.trim();
+    const faceVal = cardType === 'item' ? 0 : Number(rawFace);
+    const balVal = cardType === 'item' ? 0 : (cardId ? Number(rawBal) : faceVal);
+
+    if (cardType === 'money' && (rawFace === '' || !Number.isFinite(faceVal) || faceVal < 0)) {
+      this.showToast('⚠️ 原面額必須為大於或等於 0 的數字', 'warning');
+      return;
+    }
+    if (cardType === 'money' && cardId && (rawBal === '' || !Number.isFinite(balVal) || balVal < 0)) {
+      this.showToast('⚠️ 餘額必須為大於或等於 0 的數字', 'warning');
+      return;
+    }
+
+    const rawName = document.getElementById('card-form-name').value.trim();
+    const note = document.getElementById('card-form-note').value.trim();
+    const finalName = rawName || (cardType === 'item' ? '商品兌換券' : `商品卡 $${faceVal}`);
+
+    try {
+      if (cardId) {
+        await storage.updateCard(cardId, {
+          brand: brand.id,
+          cardType,
+          code1,
+          code2,
+          name: finalName,
+          itemName: cardType === 'item' ? finalName : '',
+          faceValue: faceVal,
+          balance: balVal,
+          note,
+          historyType: 'edit',
+          historyNote: '編輯卡片資料'
+        });
+        this.showToast(`✅ 已更新：${finalName}`, 'success');
+      } else {
+        const existing = storage.getCardByCode(code1);
+        if (existing) {
+          this.showToast(`⚠️ 此條碼已存在（${existing.name}）`, 'warning');
+          return;
+        }
+        const newCard = await storage.addCard({
+          brand: brand.id,
+          code1,
+          code2,
+          cardType,
+          itemName: cardType === 'item' ? finalName : '',
+          name: finalName,
+          faceValue: faceVal,
+          balance: faceVal,
+          note: note || (cardType === 'item' ? '手動新增商品兌換券' : '手動輸入新增')
+        });
+        this.showToast(`✅ 已新增：${newCard.name}`, 'success');
       }
-    }
-
-    const modeChoice = prompt('請選擇卡片類型：\n1. 💰 金額商品卡 (預設)\n2. 🎁 商品兌換券 (如咖啡/麵包券)', '1');
-    const isItemType = modeChoice === '2';
-
-    let cardName = '';
-    let numFaceVal = 100;
-
-    if (isItemType) {
-      const itemPrompt = prompt('請輸入商品兌換項目名稱 (例如：大杯熱美式咖啡、肉包)：', '商品兌換券');
-      cardName = (itemPrompt && itemPrompt.trim()) ? itemPrompt.trim() : '商品兌換券';
-      numFaceVal = 0;
-    } else {
-      const faceVal = prompt('請輸入該卡片面額 (預設 100)：', '100');
-      numFaceVal = Number(faceVal) || 100;
-      const namePrompt = prompt('請輸入卡片名稱 (若留空則自動命名)：', `商品卡 $${numFaceVal}`);
-      cardName = (namePrompt && namePrompt.trim()) ? namePrompt.trim() : `商品卡 $${numFaceVal}`;
-    }
-
-    window.cardStorage.addCard({
-      brand: brand.id,
-      code1: code1,
-      code2: code2,
-      cardType: isItemType ? 'item' : 'money',
-      itemName: isItemType ? cardName : '',
-      name: cardName,
-      faceValue: numFaceVal,
-      balance: numFaceVal,
-      note: isItemType ? '手動新增商品兌換券' : '手動輸入新增'
-    }).then(newCard => {
+      this.closeCardFormModal();
       this.refreshUI();
-      this.showToast(`✅ 已新增：${newCard.name}`, 'success');
-    }).catch(err => {
-      this.showToast('❌ 新增失敗：' + err.message, 'error');
-    });
+    } catch (err) {
+      this.showToast('❌ 儲存失敗：' + err.message, 'error');
+    }
   }
 
   openBackupModal() {

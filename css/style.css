@@ -2436,3 +2436,554 @@ body {
 .album-badge-warn { background: rgba(255, 183, 3, 0.2); color: #FDE68A; }
 .album-badge-dup { background: rgba(148, 163, 184, 0.2); color: #CBD5E1; }
 .album-badge-fail { background: rgba(239, 43, 45, 0.25); color: #FCA5A5; }
+
+
+/* ==========================================================================
+   Commit 4: 主題系統 (淺色模式)、遺漏核心類別、精簡卡片列表、摺疊機與 1.3x 大字體支援
+   ========================================================================== */
+
+/* 淺色主題變數 */
+[data-theme="light"] {
+  --bg-main: #F1F5F9;
+  --bg-card: #FFFFFF;
+  --bg-card-hover: #F8FAFC;
+  --bg-surface: #FFFFFF;
+  --bg-glass: rgba(255, 255, 255, 0.92);
+  --text-main: #0F172A;
+  --text-muted: #475569;
+  --text-dim: #64748B;
+  --border-light: rgba(15, 23, 42, 0.12);
+  --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.08);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+[data-theme="light"] .dashboard-card {
+  background: linear-gradient(135deg, #008148 0%, #005C33 100%);
+  color: #FFFFFF;
+}
+
+[data-theme="light"] .dashboard-card .hero-label,
+[data-theme="light"] .dashboard-card .sub-stat-label {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+[data-theme="light"] .dashboard-card .sub-stat-value {
+  color: #FFFFFF;
+}
+
+[data-theme="light"] .dashboard-card .hero-balance {
+  color: #86EFAC;
+}
+
+[data-theme="light"] .filter-tabs,
+[data-theme="light"] .balance-editor-panel,
+[data-theme="light"] .settings-section,
+[data-theme="light"] .repair-section-card,
+[data-theme="light"] .history-item,
+[data-theme="light"] .confirm-modal-message,
+[data-theme="light"] .album-result-row {
+  background: #F8FAFC;
+}
+
+[data-theme="light"] .bottom-dock {
+  background: linear-gradient(to top, rgba(241, 245, 249, 0.98) 70%, transparent 100%);
+}
+
+[data-theme="light"] .btn-icon-header,
+[data-theme="light"] .btn-close-sheet,
+[data-theme="light"] .btn-secondary-action,
+[data-theme="light"] .btn-settings-small,
+[data-theme="light"] .btn-quick-spend,
+[data-theme="light"] .btn-edit-title-pencil,
+[data-theme="light"] .btn-edit-pencil,
+[data-theme="light"] .btn-backup-item,
+[data-theme="light"] .btn-view-mode,
+[data-theme="light"] .btn-fit-action {
+  background: rgba(15, 23, 42, 0.06);
+  color: var(--text-main);
+}
+
+[data-theme="light"] .btn-danger-action,
+[data-theme="light"] .btn-settings-danger {
+  background: rgba(239, 43, 45, 0.1);
+  color: #B91C1C;
+  border-color: rgba(239, 43, 45, 0.35);
+}
+
+[data-theme="light"] .spend-input,
+[data-theme="light"] .settings-input,
+[data-theme="light"] .repair-input,
+[data-theme="light"] .chip-btn,
+[data-theme="light"] .brand-tab {
+  background: #FFFFFF;
+  color: var(--text-main);
+  border-color: rgba(15, 23, 42, 0.18);
+}
+
+[data-theme="light"] .chip-btn.active {
+  background: var(--c-primary);
+  color: #FFFFFF;
+}
+
+[data-theme="light"] .brand-tab.active {
+  background: var(--c-orange);
+  color: #FFFFFF;
+}
+
+[data-theme="light"] .status-active,
+[data-theme="light"] .badge-active {
+  background: rgba(0, 129, 72, 0.14);
+  color: #006638;
+  border-color: rgba(0, 129, 72, 0.3);
+}
+
+[data-theme="light"] .rule-builder .rule-summary {
+  color: #006638;
+}
+
+/* 補齊原本遺漏的核心類別 (.btn-primary / .cashier-barcode-box / 修復頁與徽章) */
+.btn-primary {
+  background: linear-gradient(135deg, var(--c-primary), var(--c-primary-dark));
+  color: #FFFFFF;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 10px 16px;
+  min-height: 42px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: var(--transition-fast);
+  box-shadow: 0 3px 12px var(--c-primary-glow);
+}
+
+.btn-primary:hover {
+  filter: brightness(1.08);
+}
+
+.btn-primary:active {
+  transform: scale(0.97);
+}
+
+.btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cashier-barcode-box {
+  margin-bottom: 16px;
+}
+
+.badge-dual-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 122, 0, 0.16);
+  color: var(--c-orange);
+  border: 1px solid rgba(255, 122, 0, 0.32);
+  white-space: nowrap;
+}
+
+.badge-photo-tag {
+  background: rgba(0, 129, 72, 0.18);
+  color: var(--c-primary);
+  border-color: rgba(0, 129, 72, 0.35);
+}
+
+[data-theme="dark"] .badge-photo-tag,
+:root:not([data-theme="light"]) .badge-photo-tag {
+  color: #6EE7B7;
+}
+
+.badge-mini-dual {
+  font-size: 0.6875rem;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 122, 0, 0.25);
+  color: #FDBA74;
+}
+
+.code-sub-badge {
+  display: inline-block;
+  font-size: 0.75rem;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 122, 0, 0.16);
+  color: var(--c-orange);
+  margin-left: 6px;
+}
+
+/* 修復工作台遺漏樣式與防裁切修正 */
+.repair-img-placeholder {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 20px 14px;
+  line-height: 1.5;
+}
+
+.repair-input-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.repair-input {
+  flex: 1;
+  min-width: 0;
+  background: rgba(15, 23, 42, 0.85);
+  color: var(--text-main);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 0.875rem;
+  font-family: ui-monospace, 'Courier New', monospace;
+}
+
+.candidates-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.repair-final-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.repair-final-label {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.repair-split-box {
+  background: #FFFFFF;
+  border-radius: 10px;
+  padding: 12px 10px;
+  margin-top: 10px;
+  text-align: center;
+  border: 1px solid var(--border-light);
+}
+
+/* rem 響應式字體縮放 (支援瀏覽器／系統 1.3 倍字體放大) */
+.brand-logo-badge {
+  font-size: 0.875rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.brand-title {
+  font-size: 1.125rem;
+  white-space: nowrap;
+}
+
+.hero-label { font-size: 0.8125rem; }
+.hero-balance { font-size: 2.125rem; }
+.sub-stat-value { font-size: 1.0625rem; }
+.sub-stat-label { font-size: 0.75rem; }
+.search-input { font-size: 0.875rem; padding-left: 2.4rem; }
+.search-icon { left: 0.8rem; font-size: 0.9rem; }
+.sort-select { font-size: 0.8125rem; min-height: 44px; }
+.card-name-text { font-size: 0.95rem; }
+.card-brand-badge { font-size: 0.6875rem; white-space: nowrap; flex-shrink: 0; }
+.card-status-pill { font-size: 0.75rem; white-space: nowrap; flex-shrink: 0; }
+.balance-value { font-size: 1.375rem; }
+.sheet-card-title { font-size: 1.125rem; word-break: break-word; }
+
+/* 放大可點擊按鈕至行動觸控標準 (>= 42-44px) 且禁止被壓扁 */
+.btn-icon-header {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+}
+
+.btn-close-sheet {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-edit-title-pencil,
+.btn-edit-pencil {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.sheet-header {
+  gap: 10px;
+}
+
+.sheet-header > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.sheet-title-row {
+  flex-wrap: wrap;
+}
+
+.sheet-footer-actions {
+  flex-wrap: wrap;
+}
+
+.btn-sheet-action {
+  min-height: 44px;
+  min-width: 72px;
+  white-space: nowrap;
+}
+
+/* 篩選分頁改為橫向滑動，徹底避免「金\n額卡」或直排文字柱 */
+.filter-tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.filter-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.filter-tab {
+  flex: 1 0 auto;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+  min-height: 38px;
+  padding: 8px 12px;
+}
+
+/* 掃描頂列與預設面額列不折行擠壓 */
+.scanner-top-bar {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+}
+
+.scanner-badge-hud {
+  white-space: nowrap;
+  font-size: 0.8125rem;
+}
+
+.mode-toggle-btn {
+  white-space: nowrap;
+  padding: 6px 10px;
+  font-size: 0.75rem;
+}
+
+.preset-selector-bar {
+  justify-content: flex-start;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+  padding: 6px 14px;
+}
+
+.preset-selector-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.preset-pill {
+  flex-shrink: 0;
+  white-space: nowrap;
+  min-height: 34px;
+  padding: 6px 12px;
+  font-size: 0.8125rem;
+}
+
+/* 精簡卡片列表樣式 (約 82~96px 高，詳情操作統一放詳情頁) */
+.card-item.card-compact {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+}
+
+.card-compact-body {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.card-compact-left {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.card-compact-left .card-title-group {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.card-compact-left .card-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-compact-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.code-tail {
+  font-family: ui-monospace, 'Courier New', monospace;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+.card-note-snippet {
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 150px;
+}
+
+.card-compact-right {
+  flex-shrink: 0;
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.facevalue-mini {
+  width: 84px;
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+}
+
+/* 新增／編輯卡片表單 */
+.card-form-content {
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.card-form-money-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+/* 摺疊機展開寬螢幕 (內螢幕 >= 680px)：雙欄卡片網格 */
+@media (min-width: 680px) {
+  .main-content,
+  .header-inner,
+  .dock-inner {
+    max-width: 860px;
+  }
+
+  .cards-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .empty-state {
+    grid-column: 1 / -1;
+  }
+}
+
+/* 摺疊機窄外螢幕 (<= 340px)：防止斷行、溢位與過度擠壓 */
+@media (max-width: 340px) {
+  .app-header {
+    padding: 10px 10px;
+  }
+
+  .brand-container {
+    gap: 6px;
+  }
+
+  .brand-title {
+    font-size: 0.95rem;
+  }
+
+  .header-actions {
+    gap: 4px;
+  }
+
+  .btn-icon-header {
+    width: 36px;
+    height: 36px;
+    font-size: 14px;
+  }
+
+  .main-content {
+    padding: 10px;
+  }
+
+  .dashboard-card {
+    padding: 14px 12px;
+  }
+
+  .hero-sub-stats {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .search-row {
+    flex-direction: column;
+  }
+
+  .dock-inner {
+    gap: 6px;
+  }
+
+  .btn-scan-main {
+    padding: 12px 10px;
+    font-size: 0.875rem;
+  }
+
+  .btn-manual-main {
+    padding: 12px 8px;
+    font-size: 0.8125rem;
+  }
+
+  .sheet-content {
+    padding: 14px 12px;
+  }
+
+  .quick-spend-chips {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .spend-input-row {
+    flex-direction: column;
+  }
+
+  .btn-confirm-deduct {
+    min-height: 42px;
+  }
+
+  .repair-modal-content,
+  .backup-modal-content {
+    width: 96%;
+    padding: 14px 12px;
+  }
+
+  .bit-tuner-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}

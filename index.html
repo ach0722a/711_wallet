@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>7-11 商品卡皮夾 - 極速批次掃描與餘額管理</title>
   
   <!-- PWA & Mobile Meta Tags -->
@@ -287,9 +287,10 @@
 
       <!-- 底部動作 -->
       <div class="sheet-footer-actions">
-        <button class="btn-sheet-action btn-secondary-action" id="btn-repair-current-card">🛠️ 條碼修復</button>
-        <button class="btn-sheet-action btn-secondary-action" id="btn-mark-depleted">標記已用完 ($0)</button>
-        <button class="btn-sheet-action btn-danger-action" id="btn-delete-current-card">刪除此卡</button>
+        <button type="button" class="btn-sheet-action btn-secondary-action" id="btn-edit-current-card">✏️ 編輯</button>
+        <button type="button" class="btn-sheet-action btn-secondary-action" id="btn-repair-current-card">🛠️ 修復</button>
+        <button type="button" class="btn-sheet-action btn-secondary-action" id="btn-mark-depleted">標記已用完</button>
+        <button type="button" class="btn-sheet-action btn-danger-action" id="btn-delete-current-card">刪除</button>
       </div>
     </div>
   </div>
@@ -389,7 +390,7 @@
         </div>
 
         <!-- 並排模式專用下視圖 -->
-        <div class="repair-split-box" style="display: none;">
+        <div class="repair-split-box" id="repair-split-box" style="display: none;">
           <svg id="repair-simulated-svg"></svg>
         </div>
       </div>
@@ -413,8 +414,8 @@
           <span>🔍 亂碼推論候補組合 (點擊一鍵套用比對)</span>
         </div>
         <div class="repair-input-row">
-          <input type="text" id="repair-garbled-input" class="repair-input" placeholder="貼上掃描到的亂碼 (如 NOR=F XP)...">
-          <button class="btn-primary" style="padding: 0 14px; font-size: 13px;" onclick="window.barcodeRepairTool.generateCandidates(document.getElementById('repair-garbled-input').value)">
+          <input type="text" id="repair-garbled-input" class="repair-input" placeholder="貼上掃描到的疑似亂碼 (例如 0/O、8/B 易混淆)...">
+          <button type="button" class="btn-primary" onclick="window.barcodeRepairTool.generateCandidates(document.getElementById('repair-garbled-input').value)">
             🧠 重新推論
           </button>
         </div>
@@ -427,9 +428,9 @@
       <!-- 區塊 4: 最終確認與儲存 -->
       <div class="repair-section-card" style="margin-bottom: 0;">
         <div class="repair-final-row">
-          <span style="font-size: 13px; font-weight: 700;">修復確認碼：</span>
-          <input type="text" id="repair-final-code" class="repair-input" style="font-weight: 800; letter-spacing: 2px; text-transform: uppercase;" maxlength="8" oninput="window.barcodeRepairTool.selectCandidate(this.value)">
-          <button class="btn-primary" style="background: var(--c-primary); white-space: nowrap;" onclick="window.barcodeRepairTool.applyRepairResult()">
+          <span class="repair-final-label">修復確認碼：</span>
+          <input type="text" id="repair-final-code" class="repair-input" style="font-weight: 800; letter-spacing: 2px; text-transform: uppercase;" maxlength="24" oninput="window.barcodeRepairTool.selectCandidate(this.value)">
+          <button type="button" class="btn-primary" onclick="window.barcodeRepairTool.applyRepairResult()">
             ✅ 確定套用修復
           </button>
         </div>
@@ -561,10 +562,38 @@
         </div>
       </form>
 
+      <!-- 外觀主題與掃描回饋 -->
+      <div class="settings-section">
+        <div class="settings-section-header">
+          <span>🎨 顯示主題與回饋</span>
+        </div>
+        <div class="settings-field">
+          <span>畫面主題</span>
+          <div class="chip-group" id="theme-chip-group">
+            <button type="button" class="chip-btn" data-theme="dark">🌙 深色</button>
+            <button type="button" class="chip-btn" data-theme="light">☀️ 淺色</button>
+            <button type="button" class="chip-btn" data-theme="system">📱 跟隨系統</button>
+          </div>
+        </div>
+        <label class="settings-check">
+          <input type="checkbox" id="setting-sound-enabled">
+          <span>掃描成功音效提示</span>
+        </label>
+        <label class="settings-check">
+          <input type="checkbox" id="setting-vibration-enabled">
+          <span>掃描成功震動回饋</span>
+        </label>
+        <label class="settings-check" style="margin-bottom: 0;">
+          <input type="checkbox" id="setting-brightness-reminder">
+          <span>出示條碼時顯示調高亮度提醒</span>
+        </label>
+      </div>
+
       <!-- Firebase 雲端同步 -->
       <div class="settings-section">
         <div class="settings-section-header">
           <span>☁️ 雲端同步 (Firebase)</span>
+          <button type="button" class="btn-settings-small" id="btn-cloud-toggle-config" style="display: none;">🔧 更換設定</button>
         </div>
         <p class="settings-hint" id="cloud-status-text">尚未設定。貼上 Firebase 專案設定後即可用 Google 帳號登入，跨裝置同步卡片。</p>
 
@@ -586,6 +615,59 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- 手動新增／編輯卡片單一表單彈窗 (取代連環 prompt) -->
+  <div class="modal-overlay" id="card-form-modal" role="dialog" aria-modal="true" aria-labelledby="card-form-title">
+    <form class="backup-modal-content card-form-content" id="card-form">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <h2 class="backup-title" id="card-form-title">➕ 手動新增卡片</h2>
+        <button type="button" class="btn-close-sheet" id="btn-close-card-form" aria-label="關閉">✕</button>
+      </div>
+      <input type="hidden" id="card-form-id">
+      <label class="settings-field">
+        <span>通路品牌</span>
+        <select id="card-form-brand" class="settings-input"></select>
+      </label>
+      <div class="settings-field">
+        <span>卡片類型</span>
+        <div class="chip-group" id="card-form-type-group">
+          <button type="button" class="chip-btn active" data-card-type="money">💰 金額卡</button>
+          <button type="button" class="chip-btn" data-card-type="item">🎁 商品兌換券</button>
+        </div>
+        <input type="hidden" id="card-form-type" value="money">
+      </div>
+      <label class="settings-field">
+        <span id="card-form-code1-label">第一段 (主卡號條碼)</span>
+        <input type="text" id="card-form-code1" class="settings-input settings-mono" placeholder="請輸入條碼內容..." required>
+      </label>
+      <label class="settings-field" id="card-form-code2-field">
+        <span>第二段 (檢核碼，選填)</span>
+        <input type="text" id="card-form-code2" class="settings-input settings-mono" placeholder="例如 8 碼檢核碼 (無則留空)">
+      </label>
+      <div class="card-form-money-fields" id="card-form-money-fields">
+        <label class="settings-field">
+          <span>原面額 (元)</span>
+          <input type="number" id="card-form-facevalue" class="settings-input" min="0" step="1" inputmode="numeric" value="100">
+        </label>
+        <label class="settings-field" id="card-form-balance-field" style="display: none;">
+          <span>目前餘額 (元)</span>
+          <input type="number" id="card-form-balance" class="settings-input" min="0" step="1" inputmode="numeric" value="100">
+        </label>
+      </div>
+      <label class="settings-field">
+        <span>卡片／商品名稱</span>
+        <input type="text" id="card-form-name" class="settings-input" placeholder="留空將自動命名">
+      </label>
+      <label class="settings-field">
+        <span>備註 (選填)</span>
+        <input type="text" id="card-form-note" class="settings-input" placeholder="例如來源或使用期限">
+      </label>
+      <div class="sheet-footer-actions" style="margin-top: 14px;">
+        <button type="button" class="btn-sheet-action btn-secondary-action" id="btn-cancel-card-form">取消</button>
+        <button type="submit" class="btn-sheet-action btn-primary" id="btn-submit-card-form">💾 儲存卡片</button>
+      </div>
+    </form>
   </div>
 
   <!-- 相簿多圖批次辨識結果彈窗 -->
