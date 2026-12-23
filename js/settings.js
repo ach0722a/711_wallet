@@ -51,6 +51,7 @@ class SettingsPanel {
   constructor() {
     // 兩段規則各自的按鈕狀態；custom 不為 null 代表是認不出的舊規則，原樣保留
     this.rules = { 1: null, 2: null };
+    this.showCloudConfigManual = false;
   }
 
   open() {
@@ -58,6 +59,7 @@ class SettingsPanel {
     if (!modal) return;
     this.closeEditor();
     this.renderBrandList();
+    this.renderAppearanceSettings();
     this.renderCloudStatus();
     modal.classList.add('active');
     document.body.style.overflow = 'hidden';
@@ -132,6 +134,31 @@ class SettingsPanel {
 
     on('btn-cloud-save-config', 'click', () => this.saveCloudConfig());
     on('btn-cloud-clear-config', 'click', () => this.clearCloudConfig());
+    on('btn-cloud-toggle-config', 'click', () => {
+      this.showCloudConfigManual = !this.showCloudConfigManual;
+      this.renderCloudStatus();
+    });
+
+    // 外觀主題與回饋開關
+    document.querySelectorAll('#theme-chip-group .chip-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const theme = btn.dataset.theme || 'dark';
+        window.cardStorage.saveSettings({ theme });
+        if (window.app && typeof window.app.applyTheme === 'function') {
+          window.app.applyTheme(theme);
+        }
+        this.renderAppearanceSettings();
+      });
+    });
+    on('setting-sound-enabled', 'change', (e) => {
+      window.cardStorage.saveSettings({ soundEnabled: e.target.checked });
+    });
+    on('setting-vibration-enabled', 'change', (e) => {
+      window.cardStorage.saveSettings({ vibrationEnabled: e.target.checked });
+    });
+    on('setting-brightness-reminder', 'change', (e) => {
+      window.cardStorage.saveSettings({ highBrightnessReminder: e.target.checked });
+    });
     on('btn-cloud-login', 'click', async () => {
       try {
         await window.cloudSync.signIn();
@@ -340,6 +367,21 @@ class SettingsPanel {
     window.app.showToast('🗑️ 品牌已刪除', 'info');
   }
 
+  renderAppearanceSettings() {
+    const s = window.cardStorage.settings;
+    const theme = s.theme || 'dark';
+    document.querySelectorAll('#theme-chip-group .chip-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.theme === theme);
+    });
+    const setChk = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.checked = val !== false;
+    };
+    setChk('setting-sound-enabled', s.soundEnabled);
+    setChk('setting-vibration-enabled', s.vibrationEnabled);
+    setChk('setting-brightness-reminder', s.highBrightnessReminder);
+  }
+
   // ===== Firebase 雲端同步 =====
 
   async saveCloudConfig() {
@@ -383,8 +425,13 @@ class SettingsPanel {
       configInput.value = JSON.stringify(window.cardStorage.settings.firebaseConfig, null, 2);
     }
 
-    // 已內建專案設定，平常只需要登入按鈕；沒有設定時才顯示貼上欄位
-    configBox.style.display = configured ? 'none' : '';
+    // 已內建專案設定時預設折疊，但保留「檢視／更換設定」按鈕讓使用者可隨時切換或清除
+    configBox.style.display = (!configured || this.showCloudConfigManual) ? '' : 'none';
+    const toggleBtn = document.getElementById('btn-cloud-toggle-config');
+    if (toggleBtn) {
+      toggleBtn.style.display = configured ? '' : 'none';
+      toggleBtn.textContent = this.showCloudConfigManual ? '收合設定' : '🔧 更換設定';
+    }
     authBox.style.display = configured && cloud.ready ? '' : 'none';
     show('btn-cloud-login', !cloud.user);
     show('btn-cloud-sync', Boolean(cloud.user));

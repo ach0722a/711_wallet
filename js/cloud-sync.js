@@ -91,10 +91,28 @@ class CloudSync {
         this.notify();
       });
 
-      this.fb.onAuthStateChanged(this.auth, user => {
+      this.fb.onAuthStateChanged(this.auth, async (user) => {
         this.user = user;
         this.notify();
-        if (user) this.syncNow();
+        if (!user) return;
+
+        // 偵測切換至不同 Google 帳號：避免把前一個帳號留在本機的卡片默默合併並上傳到新帳號
+        const prevUid = storage.settings.lastCloudUid || '';
+        if (prevUid && prevUid !== user.uid && storage.cards.length > 0) {
+          const keepLocal = confirm(
+            `偵測到切換為另一個 Google 帳號 (${user.email})，本機目前有 ${storage.cards.length} 張卡片。\n` +
+            `按「確定」將本機卡片合併進新帳號；按「取消」先清空本機再從新帳號下載（原帳號雲端資料不受影響）。`
+          );
+          if (!keepLocal) {
+            storage.cards = [];
+            storage.deletedIds = {};
+            await storage.persist({ mergeWithStorage: false, notifyChange: false });
+          }
+        }
+        if (storage.settings.lastCloudUid !== user.uid) {
+          storage.saveSettings({ lastCloudUid: user.uid });
+        }
+        this.syncNow();
       });
 
       // 從背景切回 App 時拉一次最新資料
@@ -317,7 +335,7 @@ class CloudSync {
       merged.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
       storage.cards = merged;
       this.applyingRemote = true;
-      await storage.persist();
+      await storage.persist({ mergeWithStorage: false, notifyChange: false });
       this.applyingRemote = false;
 
       await this.writeDocs(writes);
