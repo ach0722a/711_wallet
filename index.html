@@ -253,7 +253,7 @@
           <button class="btn-quick-spend" data-amount="50">-$50</button>
         </div>
         <div class="spend-input-row">
-          <input type="number" class="spend-input" id="quick-spend-input" placeholder="輸入本次消費金額 (元)...">
+          <input type="number" min="1" step="1" inputmode="numeric" class="spend-input" id="quick-spend-input" placeholder="輸入本次消費金額 (元)...">
           <button class="btn-confirm-deduct" id="btn-custom-deduct">確認扣款</button>
         </div>
       </div>
@@ -440,17 +440,17 @@
 
         <button class="btn-backup-item" id="btn-export-csv">
           <span>📊 匯出 Excel (CSV 表格)</span>
-          <span style="font-size: 12px; color: var(--c-orange);">可在電腦查看</span>
+          <span style="font-size: 12px; color: var(--c-orange);">供查看，完整備份請用 JSON</span>
         </button>
 
         <label class="btn-backup-item" style="cursor: pointer;">
           <span>📤 匯入備份檔 (JSON / CSV)</span>
-          <span style="font-size: 12px; color: #94A3B8;">點擊選檔</span>
+          <span style="font-size: 12px; color: #94A3B8;">JSON 含照片與紀錄</span>
           <input type="file" id="input-import-file" accept=".json,.csv,.txt" style="display: none;">
         </label>
 
         <button class="btn-backup-item" id="btn-clean-depleted" style="border-color: rgba(239, 43, 45, 0.3);">
-          <span style="color: #FFAAAA;">🧹 一鍵清理已用完卡片 ($0)</span>
+          <span style="color: #FFAAAA;">🧹 清理已用完卡片與已兌換券</span>
           <span style="font-size: 12px; color: #FFAAAA;">批次整理</span>
         </button>
       </div>

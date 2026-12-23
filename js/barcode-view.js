@@ -109,10 +109,12 @@ class BarcodePresenter {
     const balancePanel = document.getElementById('modal-balance-panel');
     const itemActionPanel = document.getElementById('modal-item-action-panel');
     const moneyDeductBox = document.getElementById('modal-deduct-calculator');
+    const markDepletedBtn = document.getElementById('btn-mark-depleted');
 
     if (isItem) {
       if (balancePanel) balancePanel.style.display = 'none';
       if (moneyDeductBox) moneyDeductBox.style.display = 'none';
+      if (markDepletedBtn) markDepletedBtn.style.display = 'none';
       if (itemActionPanel) {
         itemActionPanel.style.display = 'block';
         const toggleBtn = document.getElementById('btn-toggle-item-redeem');
@@ -124,6 +126,7 @@ class BarcodePresenter {
     } else {
       if (balancePanel) balancePanel.style.display = 'block';
       if (moneyDeductBox) moneyDeductBox.style.display = 'block';
+      if (markDepletedBtn) markDepletedBtn.style.display = '';
       if (itemActionPanel) itemActionPanel.style.display = 'none';
 
       document.getElementById('modal-card-balance').textContent = card.balance;
@@ -383,8 +386,13 @@ class BarcodePresenter {
     if (!this.currentCard) return;
 
     const num = Number(amount);
-    if (isNaN(num) || num <= 0) {
+    if (!Number.isFinite(num) || num <= 0) {
       window.app?.showToast('⚠️ 請輸入有效的消費扣款金額', 'warning');
+      return;
+    }
+
+    if (this.currentCard.balance <= 0) {
+      window.app?.showToast('⚠️ 此卡餘額已為 $0，無法再扣款', 'warning');
       return;
     }
 
@@ -393,24 +401,30 @@ class BarcodePresenter {
       if (!confirmOver) return;
     }
 
-    const updated = await window.cardStorage.deductCard(this.currentCard.id, num, customNote);
-    this.currentCard = updated;
-    this.openModal(updated.id);
-    window.app?.refreshUI();
-    window.app?.showToast(`✅ 已扣款 $${num}，剩餘餘額 $${updated.balance}`, 'success');
+    try {
+      const actualDeduct = Math.min(num, this.currentCard.balance);
+      const updated = await window.cardStorage.deductCard(this.currentCard.id, num, customNote);
+      this.currentCard = updated;
+      this.openModal(updated.id);
+      window.app?.refreshUI();
+      window.app?.showToast(`✅ 已扣款 $${actualDeduct}，剩餘餘額 $${updated.balance}`, 'success');
+    } catch (err) {
+      window.app?.showToast('⚠️ ' + err.message, 'warning');
+    }
   }
 
   async executeSetBalance(newBalance) {
     if (!this.currentCard) return;
 
     const val = Number(newBalance);
-    if (isNaN(val) || val < 0) {
+    if (!Number.isFinite(val) || val < 0) {
       window.app?.showToast('⚠️ 餘額不能小於 0', 'warning');
       return;
     }
 
     const updated = await window.cardStorage.updateCard(this.currentCard.id, {
       balance: val,
+      historyType: 'edit',
       historyNote: `手動更新餘額為 $${val}`
     });
 

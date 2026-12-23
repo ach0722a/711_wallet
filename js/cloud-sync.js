@@ -317,7 +317,7 @@ class CloudSync {
       merged.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
       storage.cards = merged;
       this.applyingRemote = true;
-      await storage.persist();
+      await storage.persist({ mergeWithStorage: false, notifyChange: false });
       this.applyingRemote = false;
 
       await this.writeDocs(writes);

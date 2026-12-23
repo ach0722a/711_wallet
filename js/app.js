@@ -18,6 +18,8 @@ class AppController {
 
   async init() {
     await window.cardStorage.init();
+    window.cardStorage.onExternalSync = () => this.refreshUI();
+    window.cardStorage.onStorageWarning = (msg) => this.showToast('⚠️ ' + msg, 'warning');
     this.bindEvents();
     window.settingsPanel.bindEvents();
     this.refreshUI();
@@ -146,9 +148,15 @@ class AppController {
           this.showToast(`🎁 已切換為商品券模式：${finalName}`, 'info');
         } else if (val === 'custom') {
           const customVal = prompt('請輸入自訂預設面額 (元)：', '100');
-          if (customVal && !isNaN(customVal)) {
-            window.cardScanner.setFaceValue(Number(customVal));
-            pill.textContent = `$${customVal}`;
+          if (customVal !== null) {
+            const trimmed = customVal.trim();
+            const parsed = Number(trimmed);
+            if (trimmed !== '' && Number.isFinite(parsed) && parsed > 0) {
+              window.cardScanner.setFaceValue(parsed);
+              pill.textContent = `$${parsed}`;
+            } else {
+              this.showToast('⚠️ 請輸入大於 0 的有效金額', 'warning');
+            }
           }
         } else {
           window.cardScanner.setFaceValue(Number(val));
@@ -249,9 +257,14 @@ class AppController {
         const current = window.barcodePresenter.currentCard;
         if (!current) return;
         const newBal = prompt(`修改「${current.name}」的目前餘額：`, current.balance);
-        if (newBal !== null && !isNaN(newBal)) {
-          window.barcodePresenter.executeSetBalance(Number(newBal));
+        if (newBal === null) return;
+        const trimmed = newBal.trim();
+        const parsed = Number(trimmed);
+        if (trimmed === '' || !Number.isFinite(parsed) || parsed < 0) {
+          this.showToast('⚠️ 請輸入大於或等於 0 的有效數字', 'warning');
+          return;
         }
+        window.barcodePresenter.executeSetBalance(parsed);
       });
     }
 
@@ -288,7 +301,8 @@ class AppController {
     if (btnExportJSON) {
       btnExportJSON.addEventListener('click', () => {
         const dataStr = window.cardStorage.exportJSON();
-        this.downloadFile(dataStr, `711_商品卡備份_${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
+        const dateStr = typeof formatLocalDate === 'function' ? formatLocalDate(new Date()) : new Date().toISOString().slice(0, 10);
+        this.downloadFile(dataStr, `711_商品卡備份_${dateStr}.json`, 'application/json');
         this.showToast('💾 已下載 JSON 完整備份檔', 'success');
       });
     }
@@ -297,8 +311,9 @@ class AppController {
     if (btnExportCSV) {
       btnExportCSV.addEventListener('click', () => {
         const csvStr = window.cardStorage.exportCSV();
-        this.downloadFile(csvStr, `711_商品卡清單_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8;');
-        this.showToast('📊 已下載 CSV Excel 檔案', 'success');
+        const dateStr = typeof formatLocalDate === 'function' ? formatLocalDate(new Date()) : new Date().toISOString().slice(0, 10);
+        this.downloadFile(csvStr, `711_商品卡清單_${dateStr}.csv`, 'text/csv;charset=utf-8;');
+        this.showToast('📊 已下載 CSV 表格（不含照片與異動紀錄）', 'success');
       });
     }
 
@@ -311,12 +326,15 @@ class AppController {
         reader.onload = async (event) => {
           try {
             const content = event.target.result;
-            if (file.name.endsWith('.json')) {
+            if (file.name.toLowerCase().endsWith('.json')) {
               const res = await window.cardStorage.importJSON(content, 'merge');
-              this.showToast(`✅ 成功匯入 ${res.count} 張卡片`, 'success');
+              const skipNote = res.skippedCount > 0 ? `，略過 ${res.skippedCount} 張重複` : '';
+              const brandNote = res.importedBrandsCount > 0 ? `，合併 ${res.importedBrandsCount} 個通路` : '';
+              this.showToast(`✅ 新增 ${res.addedCount} 張卡片${skipNote}${brandNote}`, 'success');
             } else {
               const res = await window.cardStorage.importTextOrCSV(content);
-              this.showToast(`✅ 成功匯入 ${res.added.length} 張卡片`, 'success');
+              const skipNote = res.skipped.length > 0 ? `，略過 ${res.skipped.length} 張重複` : '';
+              this.showToast(`✅ 從 CSV/文字匯入 ${res.added.length} 張卡片${skipNote}`, 'success');
             }
             this.refreshUI();
             this.closeBackupModal();
@@ -466,7 +484,7 @@ class AppController {
     if (totalBalanceEl) totalBalanceEl.textContent = `$${stats.totalBalance.toLocaleString()}`;
     if (totalCountEl) totalCountEl.textContent = stats.totalCount;
     if (activeCountEl) activeCountEl.textContent = stats.activeCount;
-    if (todaySpentEl) todaySpentEl.textContent = `$${stats.todaySpent}`;
+    if (todaySpentEl) todaySpentEl.textContent = `$${stats.todaySpent.toLocaleString()}`;
     if (itemPendingEl) itemPendingEl.textContent = `${stats.itemsPending} 件`;
   }
 
