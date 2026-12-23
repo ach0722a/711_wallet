@@ -135,6 +135,42 @@ class AppController {
       });
     }
 
+    // 重設分開掃描緩衝按鈕
+    const btnResetScanPair = document.getElementById('btn-reset-scan-pair');
+    if (btnResetScanPair) {
+      btnResetScanPair.addEventListener('click', () => {
+        window.cardScanner.cancelPendingPair((res) => this.handleScanResult(res));
+      });
+    }
+
+    // 分開掃描明確配對確認／取消按鈕
+    const btnConfirmScanPair = document.getElementById('btn-confirm-scan-pair');
+    if (btnConfirmScanPair) {
+      btnConfirmScanPair.addEventListener('click', () => {
+        window.cardScanner.confirmPendingPair((res) => this.handleScanResult(res));
+      });
+    }
+    const btnCancelScanPair = document.getElementById('btn-cancel-scan-pair');
+    if (btnCancelScanPair) {
+      btnCancelScanPair.addEventListener('click', () => {
+        window.cardScanner.cancelPendingPair((res) => this.handleScanResult(res));
+      });
+    }
+
+    // 相簿批次辨識結果彈窗按鈕
+    const albumModal = document.getElementById('album-import-modal');
+    if (albumModal) {
+      albumModal.addEventListener('click', (e) => {
+        if (e.target === albumModal) this.closeAlbumImportModal();
+      });
+    }
+    const btnCloseAlbum = document.getElementById('btn-close-album-import');
+    if (btnCloseAlbum) btnCloseAlbum.addEventListener('click', () => this.closeAlbumImportModal());
+    const btnCancelAlbum = document.getElementById('btn-cancel-album-import');
+    if (btnCancelAlbum) btnCancelAlbum.addEventListener('click', () => this.closeAlbumImportModal());
+    const btnCommitAlbum = document.getElementById('btn-commit-album-import');
+    if (btnCommitAlbum) btnCommitAlbum.addEventListener('click', () => this.commitAlbumImport());
+
     // 預設面額/類型選擇
     document.querySelectorAll('.preset-pill').forEach(pill => {
       pill.addEventListener('click', () => {
@@ -175,21 +211,14 @@ class AppController {
       });
     }
 
-    // 上傳圖片辨識
+    // 上傳圖片辨識 (支援從相簿一次選取多張照片逐張辨識並列出結果清單)
     const photoUploadInput = document.getElementById('input-photo-upload');
     if (photoUploadInput) {
       photoUploadInput.addEventListener('change', async (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-        try {
-          this.showToast('🔍 正在辨識圖片中的條碼...', 'info');
-          await window.cardScanner.scanImageFile(file, (res) => {
-            this.handleScanResult(res);
-          });
-        } catch (err) {
-          this.showToast('❌ ' + err.message, 'error');
-        }
+        const files = Array.from(e.target.files || []);
         photoUploadInput.value = '';
+        if (files.length === 0) return;
+        await this.handleAlbumMultiUpload(files);
       });
     }
 
@@ -698,30 +727,49 @@ class AppController {
     if (pill1) {
       if (state.code1) {
         pill1.className = 'step-badge-pill step-active';
-        pill1.querySelector('span:last-child').textContent = `① 卡號 ✔ (...${state.code1.slice(-4)})`;
+        pill1.querySelector('span:last-child').textContent = `卡號 ✔ (...${state.code1.slice(-4)})`;
       } else {
         pill1.className = 'step-badge-pill';
-        pill1.querySelector('span:last-child').textContent = '① 純數字卡號';
+        pill1.querySelector('span:last-child').textContent = '純數字卡號';
       }
     }
 
     if (pill2) {
       if (state.code2) {
         pill2.className = 'step-badge-pill step-active-orange';
-        pill2.querySelector('span:last-child').textContent = `② 檢核碼 ✔ (${state.code2})`;
+        pill2.querySelector('span:last-child').textContent = `檢核碼 ✔ (${state.code2})`;
       } else {
         pill2.className = 'step-badge-pill';
-        pill2.querySelector('span:last-child').textContent = '② 檢核碼';
+        pill2.querySelector('span:last-child').textContent = '檢核碼';
+      }
+    }
+
+    const skipBtn = document.getElementById('btn-skip-step2');
+    const resetBtn = document.getElementById('btn-reset-scan-pair');
+    const pairBox = document.getElementById('scanner-pair-confirm');
+    if (skipBtn) skipBtn.style.display = (state.code1 && !state.code2 && !state.confirmPair) ? '' : 'none';
+    if (resetBtn) resetBtn.style.display = ((state.code1 || state.code2) && !state.confirmPair) ? '' : 'none';
+    if (pairBox) {
+      if (state.confirmPair && state.code1 && state.code2) {
+        const c1El = document.getElementById('pair-confirm-code1');
+        const c2El = document.getElementById('pair-confirm-code2');
+        if (c1El) c1El.textContent = state.code1;
+        if (c2El) c2El.textContent = state.code2;
+        pairBox.style.display = '';
+      } else {
+        pairBox.style.display = 'none';
       }
     }
 
     if (reticleLabel) {
-      if (state.code1 && !state.code2) {
-        reticleLabel.textContent = '捕捉到卡號，正自動辨識檢核碼...';
+      if (state.confirmPair) {
+        reticleLabel.textContent = '請於上方確認配對結果';
+      } else if (state.code1 && !state.code2) {
+        reticleLabel.textContent = '已讀卡號，請掃檢核碼或點略過';
       } else if (!state.code1 && state.code2) {
-        reticleLabel.textContent = '捕捉到檢核碼，正自動辨識卡號...';
+        reticleLabel.textContent = '已讀檢核碼，請掃同一張卡號';
       } else {
-        reticleLabel.textContent = '⚡ 對準卡片背面 (自動同時辨識兩段條碼)';
+        reticleLabel.textContent = '⚡ 同框對準卡片背面兩段條碼';
       }
     }
   }
@@ -730,15 +778,22 @@ class AppController {
     const liveCountEl = document.getElementById('scanner-live-count');
     const trayEl = document.getElementById('scanner-recent-tray');
 
-    if (res.status === 'step1_done') {
+    if (res.status === 'same_frame_verifying') {
+      this.updateScannerStepHint(res.message, { code1: res.code1, code2: res.code2 });
+    } else if (res.status === 'step1_done') {
       this.updateScannerStepHint(res.message, { code1: res.code1, code2: res.code2 });
       this.showToast(res.message, 'info');
     } else if (res.status === 'step2_detected') {
       this.updateScannerStepHint(res.message, { code1: res.code1, code2: res.code2 });
       this.showToast(res.message, 'info');
+    } else if (res.status === 'pair_confirm') {
+      this.updateScannerStepHint(res.message, { code1: res.code1, code2: res.code2, confirmPair: true });
+    } else if (res.status === 'pair_expired' || res.status === 'pair_cancelled') {
+      this.updateScannerStepHint(res.message, {});
+      this.showToast(res.message, 'warning');
     } else if (res.status === 'success') {
       if (liveCountEl) liveCountEl.textContent = res.batchCount;
-      this.updateScannerStepHint('⚡ 對準下一張卡片 (自動同時識別兩段條碼)', {});
+      this.updateScannerStepHint('⚡ 對準下一張卡片，同框連讀兩次自動入庫', {});
 
       if (trayEl) {
         const placeholder = trayEl.querySelector('.tray-placeholder');
@@ -760,13 +815,125 @@ class AppController {
       this.showToast(res.message, 'success');
       this.refreshUI();
     } else if (res.status === 'duplicate') {
+      this.updateScannerStepHint('⚠️ 卡片已存在，請換下一張', {});
       this.showToast(res.message, 'warning');
     }
+  }
+
+  async handleAlbumMultiUpload(files) {
+    const modal = document.getElementById('album-import-modal');
+    const summaryEl = document.getElementById('album-import-summary');
+    const listEl = document.getElementById('album-import-list');
+    const commitBtn = document.getElementById('btn-commit-album-import');
+    if (!modal || !summaryEl || !listEl) return;
+
+    this._albumImportResults = [];
+    modal.classList.add('active');
+    listEl.innerHTML = '<div class="empty-history">🔍 正在逐張增強影像並辨識條碼...</div>';
+    if (commitBtn) {
+      commitBtn.disabled = true;
+      commitBtn.textContent = '辨識中...';
+    }
+
+    const results = await window.cardScanner.scanImageFiles(files, ({ index, total, fileName }) => {
+      summaryEl.textContent = `🔍 正在辨識第 ${index} / ${total} 張：${fileName}`;
+    });
+
+    this._albumImportResults = results;
+    this.renderAlbumImportResults();
+  }
+
+  renderAlbumImportResults() {
+    const results = this._albumImportResults || [];
+    const summaryEl = document.getElementById('album-import-summary');
+    const listEl = document.getElementById('album-import-list');
+    const commitBtn = document.getElementById('btn-commit-album-import');
+    if (!summaryEl || !listEl) return;
+
+    const okCount = results.filter(r => r.status === 'ok' || r.status === 'partial').length;
+    const dupCount = results.filter(r => r.status === 'duplicate').length;
+    const failCount = results.filter(r => r.status === 'failed').length;
+    summaryEl.textContent = `共 ${results.length} 張：可匯入 ${okCount} 張、重複 ${dupCount} 張、失敗 ${failCount} 張`;
+
+    listEl.innerHTML = results.map((item, idx) => {
+      const canSelect = item.status === 'ok' || item.status === 'partial';
+      const badgeMap = {
+        ok: '<span class="album-badge album-badge-ok">✅ 成功</span>',
+        partial: '<span class="album-badge album-badge-warn">⚠️ 單段</span>',
+        duplicate: '<span class="album-badge album-badge-dup">🔁 重複</span>',
+        failed: '<span class="album-badge album-badge-fail">❌ 失敗</span>'
+      };
+      const codeDesc = item.code1
+        ? `${this.escapeHTML(item.code1)}${item.code2 ? ' ＋ ' + this.escapeHTML(item.code2) : ''}`
+        : '';
+      return `
+        <div class="album-result-row album-row-${this.escapeHTML(item.status)}">
+          <label class="album-row-main">
+            <input type="checkbox" class="album-item-check" data-album-idx="${idx}" ${item.selected ? 'checked' : ''} ${canSelect ? '' : 'disabled'}>
+            <div class="album-row-info">
+              <div class="album-row-top">
+                ${badgeMap[item.status] || ''}
+                <span class="album-file-name">${this.escapeHTML(item.fileName)}</span>
+              </div>
+              ${codeDesc ? `<div class="album-code-text">${codeDesc}</div>` : ''}
+              ${item.reason ? `<div class="album-reason-text">${this.escapeHTML(item.reason)}</div>` : ''}
+            </div>
+          </label>
+        </div>
+      `;
+    }).join('');
+
+    listEl.querySelectorAll('.album-item-check').forEach(chk => {
+      chk.addEventListener('change', () => {
+        const i = Number(chk.dataset.albumIdx);
+        if (this._albumImportResults[i]) {
+          this._albumImportResults[i].selected = chk.checked;
+        }
+        this._updateAlbumCommitButton();
+      });
+    });
+
+    this._updateAlbumCommitButton();
+  }
+
+  _updateAlbumCommitButton() {
+    const commitBtn = document.getElementById('btn-commit-album-import');
+    if (!commitBtn) return;
+    const selectedCount = (this._albumImportResults || []).filter(r => r.selected).length;
+    commitBtn.disabled = selectedCount === 0;
+    commitBtn.textContent = `✅ 存入已勾選 (${selectedCount})`;
+  }
+
+  async commitAlbumImport() {
+    const selected = (this._albumImportResults || []).filter(r => r.selected);
+    if (selected.length === 0) return;
+
+    const { saved, skipped } = await window.cardScanner.commitAlbumImportResults(selected);
+    this.refreshUI();
+    const failedLeft = (this._albumImportResults || []).filter(r => r.status === 'failed');
+
+    const skipMsg = skipped.length > 0 ? `（略過 ${skipped.length} 張重複）` : '';
+    this.showToast(`✅ 已從相簿存入 ${saved.length} 張卡片${skipMsg}`, 'success');
+
+    if (failedLeft.length > 0) {
+      // 保留失敗項目讓使用者檢視原因與後續處理
+      this._albumImportResults = failedLeft;
+      this.renderAlbumImportResults();
+    } else {
+      this.closeAlbumImportModal();
+    }
+  }
+
+  closeAlbumImportModal() {
+    const modal = document.getElementById('album-import-modal');
+    if (modal) modal.classList.remove('active');
   }
 
   async closeScannerModal() {
     const modal = document.getElementById('scanner-modal');
     if (modal) modal.classList.remove('active');
+    const pairBox = document.getElementById('scanner-pair-confirm');
+    if (pairBox) pairBox.style.display = 'none';
     document.body.style.overflow = '';
     await window.cardScanner.stop();
     this.refreshUI();
