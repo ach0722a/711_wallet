@@ -14,12 +14,13 @@
   <link rel="icon" type="image/svg+xml" href="icons/icon-192.svg">
   <link rel="apple-touch-icon" href="icons/icon-192.svg">
 
-  <!-- 外部條碼與掃描核心庫 (CDN + 支援離線快取) -->
-  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <!-- 本地打包條碼與掃描核心庫 (不依賴外部 CDN，離線完整可用) -->
+  <script src="vendor/JsBarcode.all.min.js"></script>
+  <script src="vendor/html5-qrcode.min.js"></script>
+  <script src="vendor/qrcode.min.js"></script>
 
   <!-- 應用樣式表 -->
-  <link rel="stylesheet" href="css/style.css?v=18.0">
+  <link rel="stylesheet" href="css/style.css?v=19.0">
 </head>
 <body>
 
@@ -569,13 +570,29 @@
     </div>
   </div>
 
+  <!-- 全螢幕純白高對比條碼出示彈窗 -->
+  <div class="fullscreen-barcode-modal" id="fullscreen-barcode-modal" role="dialog" aria-modal="true">
+    <div class="fs-barcode-header">
+      <div class="fs-barcode-title" id="fullscreen-barcode-title">條碼出示</div>
+      <button type="button" class="fs-close-btn" id="btn-close-fullscreen-barcode" aria-label="關閉全螢幕">✕ 關閉</button>
+    </div>
+    <div class="fs-brightness-banner">☀️ 結帳掃描建議將手機螢幕調至最亮</div>
+    <div class="fs-barcode-body" id="fullscreen-barcode-body"></div>
+  </div>
+
+  <!-- 頁內安全照片放大燈箱 -->
+  <div class="modal-overlay photo-lightbox-overlay" id="photo-lightbox-modal" role="dialog" aria-modal="true">
+    <button type="button" class="btn-close-sheet photo-lightbox-close" id="btn-close-photo-lightbox" aria-label="關閉預覽">✕</button>
+    <img id="photo-lightbox-img" class="photo-lightbox-img" alt="商品卡放大照片">
+  </div>
+
   <!-- 應用程式邏輯腳本 (附帶版本號破除快取) -->
-  <script src="js/storage.js?v=18.0"></script>
-  <script src="js/scanner.js?v=18.0"></script>
-  <script src="js/barcode-view.js?v=18.0"></script>
-  <script src="js/repair-tool.js?v=18.0"></script>
-  <script src="js/cloud-sync.js?v=18.0"></script>
-  <script src="js/settings.js?v=18.0"></script>
-  <script src="js/app.js?v=18.0"></script>
+  <script src="js/storage.js?v=19.0"></script>
+  <script src="js/scanner.js?v=19.0"></script>
+  <script src="js/barcode-view.js?v=19.0"></script>
+  <script src="js/repair-tool.js?v=19.0"></script>
+  <script src="js/cloud-sync.js?v=19.0"></script>
+  <script src="js/settings.js?v=19.0"></script>
+  <script src="js/app.js?v=19.0"></script>
 </body>
 </html>

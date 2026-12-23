@@ -156,7 +156,8 @@ class BarcodeRepairTool {
     this.isProcessing = false;
 
     if (foundBarcode) {
-      if (statusEl) statusEl.innerHTML = `<span style="color: var(--c-neon-green); font-weight: 800;">🎉 成功透過影像增強還原解碼：<b>${foundBarcode}</b></span>`;
+      const safeFound = window.app ? window.app.escapeHTML(foundBarcode) : foundBarcode;
+      if (statusEl) statusEl.innerHTML = `<span style="color: var(--c-neon-green); font-weight: 800;">🎉 成功透過影像增強還原解碼：<b>${safeFound}</b></span>`;
       window.app?.showToast(`🎉 濾鏡成功還原條碼：${foundBarcode}`, 'success');
       this.selectCandidate(foundBarcode);
     } else {
@@ -242,13 +243,18 @@ class BarcodeRepairTool {
   renderCandidateList(candidateArray) {
     const container = document.getElementById('repair-candidates-grid');
     if (!container) return;
+    const esc = (s) => (window.app ? window.app.escapeHTML(s) : String(s || ''));
 
-    container.innerHTML = candidateArray.map((cand, idx) => `
-      <div class="candidate-card-pill ${cand === this.currentCandidateCode ? 'active' : ''}" onclick="window.barcodeRepairTool.selectCandidate('${cand}')">
-        <span class="cand-text">${cand}</span>
+    container.innerHTML = candidateArray.map((cand) => `
+      <div class="candidate-card-pill ${cand === this.currentCandidateCode ? 'active' : ''}" data-candidate="${esc(cand)}">
+        <span class="cand-text">${esc(cand)}</span>
         <span class="cand-badge">套用比對 ➔</span>
       </div>
     `).join('');
+
+    container.querySelectorAll('.candidate-card-pill[data-candidate]').forEach(el => {
+      el.addEventListener('click', () => this.selectCandidate(el.dataset.candidate));
+    });
 
     if (candidateArray.length > 0 && !candidateArray.includes(this.currentCandidateCode)) {
       this.selectCandidate(candidateArray[0]);
@@ -259,17 +265,22 @@ class BarcodeRepairTool {
   renderBitTuner(code) {
     const tunerContainer = document.getElementById('repair-bit-tuner');
     if (!tunerContainer) return;
+    const esc = (s) => (window.app ? window.app.escapeHTML(s) : String(s || ''));
 
-    const chars = (code || 'B5SJBN13').padEnd(8, ' ').split('').slice(0, 8);
-    const garbledChars = (this.originalGarbled || 'NOR=F XP').padEnd(8, ' ').split('').slice(0, 8);
+    const chars = (code || '').padEnd(8, ' ').split('').slice(0, 8);
+    const garbledChars = (this.originalGarbled || '').padEnd(8, ' ').split('').slice(0, 8);
 
     tunerContainer.innerHTML = chars.map((ch, idx) => `
       <div class="bit-slot-card">
         <div class="bit-slot-idx">第 ${idx + 1} 碼</div>
-        <div class="bit-slot-garbled">原: ${garbledChars[idx] || '-'}</div>
-        <input type="text" class="bit-slot-input" maxlength="1" value="${ch}" oninput="window.barcodeRepairTool.handleBitChange(${idx}, this.value)">
+        <div class="bit-slot-garbled">原: ${esc(garbledChars[idx] || '-')}</div>
+        <input type="text" class="bit-slot-input" maxlength="1" data-bit-idx="${idx}" value="${esc(ch)}">
       </div>
     `).join('');
+
+    tunerContainer.querySelectorAll('.bit-slot-input').forEach(inp => {
+      inp.addEventListener('input', (ev) => this.handleBitChange(Number(inp.dataset.bitIdx), ev.target.value));
+    });
   }
 
   // 處理逐字微調

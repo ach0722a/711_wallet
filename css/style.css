@@ -2077,3 +2077,180 @@ body {
   margin-bottom: 0;
   color: var(--c-neon-green, #00FF88);
 }
+
+
+/* ==========================================================================
+   條碼錯誤提示、全螢幕純白高亮出示模式與安全照片燈箱
+   ========================================================================== */
+.barcode-render-error {
+  background: #FEF2F2;
+  border: 1px solid #FCA5A5;
+  color: #991B1B;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.45;
+  text-align: left;
+  width: 100%;
+  margin-bottom: 6px;
+}
+
+.clean-svg-qr {
+  width: 180px;
+  max-width: 100%;
+  height: auto;
+}
+
+.clean-barcode-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #E2E8F0;
+  font-size: 0.75rem;
+  color: #475569;
+  font-weight: 600;
+}
+
+.btn-fullscreen-barcode {
+  background: #0F172A;
+  color: #FFFFFF;
+  border: none;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.fullscreen-barcode-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  background: #FFFFFF;
+  color: #0F172A;
+  display: none;
+  flex-direction: column;
+  padding: env(safe-area-inset-top, 16px) 16px env(safe-area-inset-bottom, 20px);
+}
+
+.fullscreen-barcode-modal.active {
+  display: flex;
+}
+
+.fs-barcode-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0 12px;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.fs-barcode-title {
+  font-size: 1.125rem;
+  font-weight: 800;
+  color: #0F172A;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fs-close-btn {
+  background: #0F172A;
+  color: #FFFFFF;
+  border: none;
+  border-radius: 999px;
+  min-height: 44px;
+  padding: 8px 16px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.fs-brightness-banner {
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1px solid #FCD34D;
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin-top: 12px;
+  text-align: center;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.fs-barcode-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+  padding: 16px 4px;
+}
+
+.fs-barcode-block {
+  width: 100%;
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.fs-svg {
+  width: 100%;
+  height: auto;
+  max-width: 480px;
+}
+
+.fs-svg-qr {
+  width: 240px;
+  max-width: 80vw;
+  height: auto;
+}
+
+.fs-digits {
+  font-family: ui-monospace, 'Courier New', monospace;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #0F172A;
+  letter-spacing: 2px;
+  margin-top: 8px;
+  text-align: center;
+  word-break: break-word;
+}
+
+.fs-barcode-sep {
+  width: 85%;
+  height: 1px;
+  background: #CBD5E1;
+}
+
+.photo-lightbox-overlay {
+  z-index: 1600;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+}
+
+.photo-lightbox-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 44px;
+  height: 44px;
+  z-index: 10;
+}
+
+.photo-lightbox-img {
+  max-width: 100%;
+  max-height: 85vh;
+  object-fit: contain;
+  border-radius: 12px;
+}

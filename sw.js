@@ -1,37 +1,46 @@
 /**
- * 7-11 商品卡皮夾 - 離線 Service Worker 快取模組 (sw.js - v2)
- * 
- * 升級思路：
- * 採用 Network-First (網路優先) 策略載入 HTML/JS/CSS，確保每次有新版本推送時
- * 只要有網路就能立即獲取最新程式碼，斷網時才使用本地快取。
+ * 7-11 商品卡皮夾 - 離線 Service Worker 快取模組 (sw.js - v19)
+ *
+ * 升級重點：
+ * 1. 所有條碼繪製與掃描函式庫皆已收錄於本地 ./vendor/，完全不依賴外部 CDN。
+ * 2. 安裝階段採逐筆快取 (Promise.allSettled)，任一非關鍵資源失敗絕不會導致整個離線快取清空。
+ * 3. Network-First 加上 2.5 秒逾時保護，在超商訊號不穩時快速回退離線快取不卡死。
  */
 
-const CACHE_NAME = '711-wallet-cache-v18';
+const CACHE_NAME = '711-wallet-cache-v19';
+const NETWORK_TIMEOUT_MS = 2500;
+
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
-  './css/style.css?v=18.0',
-  './js/storage.js?v=18.0',
-  './js/scanner.js?v=18.0',
-  './js/barcode-view.js?v=18.0',
-  './js/repair-tool.js?v=18.0',
-  './js/cloud-sync.js?v=18.0',
-  './js/settings.js?v=18.0',
-  './js/app.js?v=18.0',
+  './css/style.css?v=19.0',
+  './vendor/JsBarcode.all.min.js',
+  './vendor/html5-qrcode.min.js',
+  './vendor/qrcode.min.js',
+  './js/storage.js?v=19.0',
+  './js/scanner.js?v=19.0',
+  './js/barcode-view.js?v=19.0',
+  './js/repair-tool.js?v=19.0',
+  './js/cloud-sync.js?v=19.0',
+  './js/settings.js?v=19.0',
+  './js/app.js?v=19.0',
   './manifest.json',
   './icons/icon-192.svg',
-  './icons/icon-512.svg',
-  'https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js',
-  'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'
+  './icons/icon-512.svg'
 ];
 
 self.addEventListener('install', (event) => {
-  self.skipWaiting(); // 強制立即跳過等待接管
+  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS_TO_CACHE).catch(err => {
-        console.warn('[SW] 快取部分資產:', err);
-      });
+      // 逐筆快取，避免單一資產暫時異常讓所有本地離線快取一併作廢
+      return Promise.allSettled(
+        ASSETS_TO_CACHE.map((asset) =>
+          cache.add(asset).catch((err) => {
+            console.warn('[SW] 單一資產快取略過:', asset, err);
+          })
+        )
+      );
     })
   );
 });
@@ -51,17 +60,33 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+function fetchWithTimeout(request, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Network timeout')), timeoutMs);
+    fetch(request).then(
+      (res) => {
+        clearTimeout(timer);
+        resolve(res);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 self.addEventListener('fetch', (event) => {
-  // 只快取 GET；Firebase 登入與資料庫連線直接走網路，不經過快取
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  if (/googleapis\.com$|firebaseapp\.com$|firebaseio\.com$/.test(url.hostname) || url.pathname.startsWith('/__/auth')) return;
+  if (/googleapis\.com$|firebaseapp\.com$|firebaseio\.com$|gstatic\.com$/.test(url.hostname) || url.pathname.startsWith('/__/auth')) {
+    return;
+  }
 
-  // 網路優先策略 (Network First)：先嘗試向伺服器拿最新檔案，拿不到(離線)才讀快取
   event.respondWith(
-    fetch(event.request)
+    fetchWithTimeout(event.request, NETWORK_TIMEOUT_MS)
       .then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200) {
+        if (networkResponse && networkResponse.status === 200 && url.origin === self.location.origin) {
           const responseToCache = networkResponse.clone();
           caches.open(CACHE_NAME).then((cache) => {
             cache.put(event.request, responseToCache);
@@ -70,12 +95,12 @@ self.addEventListener('fetch', (event) => {
         return networkResponse;
       })
       .catch(() => {
-        // 斷網離線時回退至快取
         return caches.match(event.request).then((cachedResponse) => {
           if (cachedResponse) return cachedResponse;
           if (event.request.mode === 'navigate') {
             return caches.match('./index.html');
           }
+          return new Response('', { status: 504, statusText: 'Offline' });
         });
       })
   );

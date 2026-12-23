@@ -29,20 +29,21 @@ class AppController {
     window.cloudSync.init();
 
     if ('serviceWorker' in navigator) {
+      const hadController = Boolean(navigator.serviceWorker.controller);
       navigator.serviceWorker.register('./sw.js')
         .then((reg) => {
           console.log('[PWA] Service Worker 註冊成功');
-          // 每次開啟主動向伺服器檢查是否有新推版本
           reg.update();
         })
         .catch(err => console.warn('[PWA] Service Worker 註冊失敗:', err));
 
-      // 監聽新版本接管事件
+      // 僅在原本已有舊版 SW 接管時才提示更新，避免首次安裝誤報
       let refreshing = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!refreshing) {
+        if (hadController && !refreshing) {
           refreshing = true;
-          this.showToast('🚀 應用已自動更新至最新版本！', 'success');
+          this.showToast('🚀 偵測到新版本，正在重新載入套用更新...', 'success');
+          setTimeout(() => window.location.reload(), 900);
         }
       });
     }
@@ -220,6 +221,38 @@ class AppController {
     const backupBtn = document.getElementById('btn-open-backup');
     if (backupBtn) {
       backupBtn.addEventListener('click', () => this.openBackupModal());
+    }
+
+    // 卡片清單事件委派 (避免內嵌 onclick 帶入 card.id 造成 XSS)
+    const cardsGrid = document.getElementById('cards-grid');
+    if (cardsGrid) {
+      cardsGrid.addEventListener('click', (e) => {
+        const scanEmptyBtn = e.target.closest('[data-action="empty-scan"]');
+        if (scanEmptyBtn) {
+          this.openScannerModal();
+          return;
+        }
+        const cardEl = e.target.closest('.card-item[data-card-id]');
+        if (cardEl && cardEl.dataset.cardId) {
+          window.barcodePresenter.openModal(cardEl.dataset.cardId);
+        }
+      });
+    }
+
+    // 全螢幕條碼與照片燈箱關閉
+    const closeFsBtn = document.getElementById('btn-close-fullscreen-barcode');
+    if (closeFsBtn) {
+      closeFsBtn.addEventListener('click', () => window.barcodePresenter.closeFullscreenBarcode());
+    }
+    const closeLightboxBtn = document.getElementById('btn-close-photo-lightbox');
+    if (closeLightboxBtn) {
+      closeLightboxBtn.addEventListener('click', () => window.barcodePresenter.closePhotoLightbox());
+    }
+    const lightboxModal = document.getElementById('photo-lightbox-modal');
+    if (lightboxModal) {
+      lightboxModal.addEventListener('click', (e) => {
+        if (e.target === lightboxModal) window.barcodePresenter.closePhotoLightbox();
+      });
     }
 
     // 關閉詳情彈窗
@@ -535,7 +568,7 @@ class AppController {
           <div class="empty-icon">💳</div>
           <div class="empty-title">目前沒有符合的卡片或商品券</div>
           <div class="empty-desc">${this.searchQuery ? '請嘗試更換搜尋關鍵字' : '點擊下方按鈕開始批次掃描或手動新增！'}</div>
-          <button class="btn-primary" onclick="window.app.openScannerModal()">⚡ 立即掃描</button>
+          <button type="button" class="btn-primary" data-action="empty-scan">⚡ 立即掃描</button>
         </div>
       `;
       return;
@@ -544,14 +577,16 @@ class AppController {
     container.innerHTML = cards.map(card => {
       const isItem = card.cardType === 'item';
       const isDepleted = card.status === 'depleted';
-      const primaryCode = card.code1 || card.code;
-      const formattedCode = window.barcodePresenter.formatCardCode(primaryCode);
+      const primaryCode = card.code1 || card.code || '';
+      const formattedCode = this.escapeHTML(window.barcodePresenter.formatCardCode(primaryCode));
+      const safeCode2 = this.escapeHTML(card.code2 || '');
+      const safeId = this.escapeHTML(card.id);
       const percent = card.faceValue > 0 ? Math.min(100, Math.round((card.balance / card.faceValue) * 100)) : 0;
       const isDual = Boolean(card.code2);
       const brand = window.cardStorage.getCardBrand(card);
 
       return `
-        <div class="card-item ${isDepleted ? 'card-depleted' : ''}" onclick="window.barcodePresenter.openModal('${card.id}')">
+        <div class="card-item ${isDepleted ? 'card-depleted' : ''}" data-card-id="${safeId}">
           <div class="card-top-stripe"></div>
           
           <div class="card-header-row">
@@ -560,7 +595,7 @@ class AppController {
               ${isItem ? '<span class="card-brand-badge">🎁 兌換</span>' : ''}
               <span class="card-name-text">${this.escapeHTML(card.name)}</span>
               ${isDual ? '<span class="badge-dual-tag">雙段</span>' : ''}
-              ${card.photoUrl ? '<span class="badge-dual-tag" style="background: rgba(0,129,72,0.2); color: #00FF88; border-color: rgba(0,255,136,0.3);">📷 照片</span>' : ''}
+              ${(card.photoUrl || card.hasPhoto) ? '<span class="badge-dual-tag" style="background: rgba(0,129,72,0.2); color: #00FF88; border-color: rgba(0,255,136,0.3);">📷 照片</span>' : ''}
             </div>
             <span class="card-status-pill ${isDepleted ? 'status-depleted' : 'status-active'}">
               ${isItem ? (card.isRedeemed ? '已使用' : '未兌換') : (isDepleted ? '已用完' : '使用中')}
@@ -569,11 +604,11 @@ class AppController {
 
           <div class="card-code-display">
             <span class="code-digits">${formattedCode}</span>
-            ${card.code2 ? `<span class="code-sub-badge">檢核: ${card.code2}</span>` : ''}
+            ${safeCode2 ? `<span class="code-sub-badge">檢核: ${safeCode2}</span>` : ''}
           </div>
 
           <div class="card-barcode-preview">
-            <svg class="mini-barcode-svg" data-code="${primaryCode}" height="36"></svg>
+            <svg class="mini-barcode-svg" data-code="${this.escapeHTML(primaryCode)}" data-format="${this.escapeHTML(card.format || 'CODE128')}" height="36"></svg>
           </div>
 
           ${isItem ? `
@@ -604,7 +639,7 @@ class AppController {
           `}
 
           <div class="card-action-bar">
-            <button class="btn-card-action btn-show-barcode" onclick="event.stopPropagation(); window.barcodePresenter.openModal('${card.id}')">
+            <button type="button" class="btn-card-action btn-show-barcode">
               ${isItem ? '📱 出示條碼 / 標記已使用' : '📱 出示條碼 / 扣款'}
             </button>
           </div>
@@ -615,7 +650,8 @@ class AppController {
     setTimeout(() => {
       container.querySelectorAll('.mini-barcode-svg').forEach(svg => {
         const code = svg.dataset.code;
-        window.barcodePresenter.renderBarcode(svg, code, 'CODE128', 36);
+        const fmt = svg.dataset.format || 'CODE128';
+        window.barcodePresenter.renderBarcode(svg, code, fmt, 36);
       });
     }, 50);
   }
@@ -710,12 +746,13 @@ class AppController {
 
         const pill = document.createElement('div');
         pill.className = 'scanned-mini-card animate-slide-in';
-        const displayCode = res.card.code1 || res.card.code;
+        const displayCode = String(res.card.code1 || res.card.code || '');
+        const isItem = res.card.cardType === 'item';
         pill.innerHTML = `
-          <span class="scanned-code">...${displayCode.slice(-6)}</span>
+          <span class="scanned-code">...${this.escapeHTML(displayCode.slice(-6))}</span>
           ${res.card.code2 ? '<span class="badge-mini-dual">雙段</span>' : ''}
           ${res.card.photoUrl ? '<span style="font-size:10px;">📷</span>' : ''}
-          <span class="scanned-val">+$${res.card.faceValue}</span>
+          <span class="scanned-val">${isItem ? '🎁 商品券' : `+$${res.card.faceValue}`}</span>
         `;
         trayEl.prepend(pill);
       }
