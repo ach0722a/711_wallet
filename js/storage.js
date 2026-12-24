@@ -1646,7 +1646,8 @@ class CardStorage {
 
   // 匯出為 CSV 表格 (修正商品券狀態顯示 + 防公式注入)
   exportCSV() {
-    const headers = ['卡片名稱', '主條碼', '第一段(卡號)', '第二段(檢核碼)', '面額', '剩餘餘額', '狀態', '備註', '建立時間', '最後更新時間', '品牌'];
+    // 最後一欄「沒記次數」：餘額是「最多剩」時才不會在匯入後變成看起來準確的「剩」
+    const headers = ['卡片名稱', '主條碼', '第一段(卡號)', '第二段(檢核碼)', '面額', '剩餘餘額', '狀態', '備註', '建立時間', '最後更新時間', '品牌', '沒記次數'];
     const escCSV = (val) => `"${neutralizeCSVFormula(val).replace(/"/g, '""')}"`;
     const rows = this.cards.map(c => {
       const statusText = c.cardType === 'item'
@@ -1663,7 +1664,8 @@ class CardStorage {
         escCSV(c.note || ''),
         `"${String(c.createdAt || '').replace(/"/g, '""')}"`,
         `"${String(c.updatedAt || '').replace(/"/g, '""')}"`,
-        escCSV(this.getCardBrand(c).label)
+        escCSV(this.getCardBrand(c).label),
+        c.cardType === 'item' ? 0 : countUnrecordedUses(c)
       ];
     });
 
@@ -1826,6 +1828,13 @@ class CardStorage {
       const brandLabel = restoreCSVFormula(String(cols[10] || '').trim());
       const matchedBrand = brands.find(b => b.label === brandLabel || b.id === brandLabel);
       const brandId = matchedBrand ? matchedBrand.id : DEFAULT_BRAND;
+      // 沒記次數 (舊 CSV 沒有這欄 = 0)：還原成「不記得」的使用紀錄，餘額才會顯示「最多剩」
+      const unrecorded = isItem ? 0 : Math.min(MAX_USAGE_EVENTS, Math.max(0, Math.floor(parseFiniteNumber(cols[11]) ?? 0)));
+      const usageAt = isValidIso(updatedAt) ? new Date(updatedAt).toISOString() : now;
+      const usage = [];
+      for (let k = 0; k < unrecorded; k++) {
+        usage.push({ id: `csv_${primaryCode}_${k}`, at: usageAt, status: 'unknown', merged: true });
+      }
 
       const card = normalizeCardRecord({
         id: generateCardId(),
@@ -1843,6 +1852,7 @@ class CardStorage {
         createdAt,
         updatedAt,
         addedAt: isValidIso(csvCreatedAt) ? csvCreatedAt : '',
+        usage,
         history: [{
           date: now,
           type: 'create',
