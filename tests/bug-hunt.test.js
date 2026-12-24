@@ -118,3 +118,59 @@ test('cloud sync: a deduction on this device that lost to a newer cloud copy is 
   const upload = written.find(w => w.ref.path.endsWith('cards/m1'));
   assert.ok(upload, 'flagged card is uploaded so the other device shows it too');
 });
+
+// ---------- 結帳畫面 (wallet-view.js 用假 DOM 跑) ----------
+
+function loadWalletView({ cards = [] } = {}) {
+  const listeners = {};
+  const els = {};
+  const el = (id) => {
+    if (!els[id]) {
+      els[id] = {
+        id, hidden: false, dataset: {}, innerHTML: '', textContent: '', style: {},
+        classList: { contains: () => false, toggle() {}, add() {}, remove() {} },
+        addEventListener(type, fn) { (this._l = this._l || {})[type] = fn; },
+        querySelector: () => null, querySelectorAll: () => [], setAttribute() {}, getBoundingClientRect: () => ({})
+      };
+    }
+    return els[id];
+  };
+  const document = {
+    visibilityState: 'visible',
+    getElementById: el,
+    querySelector: () => null,
+    addEventListener: (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); }
+  };
+  global.localStorage = memLS();
+  const storage = new CardStorage();
+  storage.db = null;
+  storage.cards = cards;
+  const wake = { requests: 0 };
+  const sandbox = {
+    console, setTimeout, clearTimeout, setInterval: () => 0, Date, document,
+    window: {
+      cardStorage: storage,
+      barcodePresenter: { requestWakeLock: () => { wake.requests++; }, renderBarcode() {}, formatCardCode: (c) => c },
+      app: { refreshUI() {}, showToast() {}, showActionToast() {} }
+    },
+    getBalanceInfo: storageMod.getBalanceInfo, getBalanceLabel: storageMod.getBalanceLabel,
+    orderWalletCards: storageMod.orderWalletCards, getCardAddedAt: storageMod.getCardAddedAt, getCardLastUsedAt: storageMod.getCardLastUsedAt
+  };
+  const code = fs.readFileSync(path.join(__dirname, '..', 'js', 'wallet-view.js'), 'utf8');
+  vm.runInNewContext(code, sandbox);
+  const view = sandbox.window.walletView;
+  view.init();
+  return { view, document, listeners, els, storage, wake };
+}
+
+test('wallet: coming back from the background re-acquires the screen wake lock while the barcode is shown', () => {
+  const { view, document, listeners, wake } = loadWalletView({ cards: [fakeCard()] });
+  view.currentId = 'm1';
+  view.renderedKey = 'x';
+  const before = wake.requests;
+  document.visibilityState = 'hidden';
+  listeners.visibilitychange.forEach(fn => fn());
+  document.visibilityState = 'visible';
+  listeners.visibilitychange.forEach(fn => fn());
+  assert.ok(wake.requests > before, 'the browser drops the wake lock when hidden; it must be requested again');
+});

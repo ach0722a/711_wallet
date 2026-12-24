@@ -133,7 +133,13 @@ class WalletView {
       if (document.visibilityState === 'hidden') {
         this.hiddenAt = Date.now();
         this.resetDwell();
-      } else if (this.hiddenAt && Date.now() - this.hiddenAt >= WALLET_NEW_SESSION_AFTER_MS) {
+        return;
+      }
+      // 切到背景時瀏覽器會自動放掉螢幕常亮，回來還在出示條碼就要重新要一次，不然結帳中螢幕會變暗或關掉
+      if (this.isVisible() && this.currentId && window.barcodePresenter) {
+        window.barcodePresenter.requestWakeLock();
+      }
+      if (this.hiddenAt && Date.now() - this.hiddenAt >= WALLET_NEW_SESSION_AFTER_MS) {
         // 下次打開：之前記下的「可能用過」現在可以問了
         this.sessionStartedAt = new Date().toISOString();
         this.hiddenAt = 0;
