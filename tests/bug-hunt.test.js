@@ -174,3 +174,27 @@ test('wallet: coming back from the background re-acquires the screen wake lock w
   listeners.visibilitychange.forEach(fn => fn());
   assert.ok(wake.requests > before, 'the browser drops the wake lock when hidden; it must be requested again');
 });
+
+test('wallet: a fast double tap on an amount does not also answer the next pending use', async () => {
+  const card = fakeCard({ usage: [
+    { id: 'U1', at: '2026-12-22T00:12:00.000Z', status: 'pending' },
+    { id: 'U2', at: '2026-12-23T11:40:00.000Z', status: 'pending' }
+  ] });
+  const { view, els, storage } = loadWalletView({ cards: [card] });
+  view.sessionStartedAt = '2026-12-24T00:00:00.000Z';
+  view.currentId = 'm1';
+  view.renderPrompt();
+  const box = els['usage-prompt'];
+  assert.equal(box.dataset.usageId, 'U1');
+  const tapFifty = () => view.handlePromptClick({ target: { closest: () => ({ dataset: { usage: 'amount', amount: '50' } }) } });
+  tapFifty();
+  // 等第一下存好、提示條換成下一筆 (實機約 50~150ms)，第二下才落在新提示上
+  await new Promise(r => setTimeout(r, 30));
+  view.renderPrompt();
+  assert.equal(box.dataset.usageId, 'U2');
+  tapFifty();
+  await new Promise(r => setTimeout(r, 30));
+  const c = storage.getCard('m1');
+  assert.equal(c.balance, 950, 'only one $50 deducted');
+  assert.equal(c.usage.find(u => u.id === 'U2').status, 'pending', 'second prompt is still waiting for its own answer');
+});

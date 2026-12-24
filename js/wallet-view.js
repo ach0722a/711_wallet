@@ -11,6 +11,7 @@ const WALLET_DWELL_MS = 5000;
 const WALLET_TICK_MS = 1000;
 // 離開 App 超過這個時間再回來，算「下次打開」(短暫拉下通知列不算，避免結帳中提示條插進來推動條碼)
 const WALLET_NEW_SESSION_AFTER_MS = 60 * 1000;
+const WALLET_PROMPT_SWITCH_GUARD_MS = 600;
 
 function walletEsc(str) {
   if (typeof window !== 'undefined' && window.app && typeof window.app.escapeHTML === 'function') {
@@ -59,6 +60,7 @@ class WalletView {
     this.hiddenAt = 0;
     this.customOpen = false;
     this.answering = false;
+    this.promptReadyAt = 0;
     this.dwell = { cardId: null, startedAt: '', elapsed: 0, recorded: false };
     this.tickTimer = null;
     this.touchStart = null;
@@ -364,6 +366,7 @@ class WalletView {
     if (pending.length === 0) {
       box.hidden = true;
       box.innerHTML = '';
+      box.dataset.usageId = '';
       this.customOpen = false;
       return;
     }
@@ -377,6 +380,10 @@ class WalletView {
     const showName = this.order.length > 1 || cardId !== this.currentId;
     const more = pending.length - 1;
 
+    // 剛回答完換成下一筆時，短暫不接受點擊：連點兩下的第二下才不會落在新的一筆上、把它也扣掉
+    if (box.dataset.usageId && box.dataset.usageId !== event.id) {
+      this.promptReadyAt = Date.now() + WALLET_PROMPT_SWITCH_GUARD_MS;
+    }
     box.hidden = false;
     box.dataset.cardId = cardId;
     box.dataset.usageId = event.id;
@@ -411,7 +418,7 @@ class WalletView {
 
   handlePromptClick(e) {
     const btn = e.target.closest('[data-usage]');
-    if (!btn || this.answering) return;
+    if (!btn || this.answering || Date.now() < this.promptReadyAt) return;
     const box = document.getElementById('usage-prompt');
     const cardId = box.dataset.cardId;
     const usageId = box.dataset.usageId;
