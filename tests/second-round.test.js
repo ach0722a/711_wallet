@@ -156,3 +156,26 @@ test('importing an older backup on a fresh device does not override newer cloud 
   assert.equal(b.cards.length, 1, 'no duplicate');
   assert.equal(getBalanceLabel(b.cards[0]), '剩 $380');
 }));
+
+test('an old-format backup (bare array, only "code", no timestamps) also restores a card deleted on the cloud', () => withFixedClock(async () => {
+  quiet();
+  const remote = new Map();
+  const s = await freshStorage();
+  const cloud = fakeCloud(s, remote);
+  const c = await s.addCard({ code1: '9999000088889999', faceValue: 200 });
+  await cloud.syncNow();
+  later();
+  await s.deleteCard(c.id);
+  await cloud.syncNow();
+  assert.equal(remote.get(c.id).deleted, true);
+
+  later();
+  const oldBackup = JSON.stringify([{ id: c.id, code: '9999000088889999', name: '舊卡', faceValue: 200, balance: 150 }]);
+  const res = await s.importJSON(oldBackup, 'merge');
+  assert.equal(res.addedCount, 1);
+  await cloud.syncNow();
+  assert.equal(s.cards.length, 1, 'restored card must survive the next sync');
+  assert.equal(s.cards[0].code1, '9999000088889999');
+  assert.equal(getBalanceLabel(s.cards[0]), '剩 $150');
+  assert.ok(!remote.get(c.id).deleted);
+}));
