@@ -150,7 +150,7 @@ function loadWalletView({ cards = [] } = {}) {
     console, setTimeout, clearTimeout, setInterval: () => 0, Date, document,
     window: {
       cardStorage: storage,
-      barcodePresenter: { requestWakeLock: () => { wake.requests++; }, renderBarcode() {}, formatCardCode: (c) => c },
+      barcodePresenter: { requestWakeLock: () => { wake.requests++; }, renderBarcode() {}, formatCardCode: (c) => c, openFullscreenBarcode() {} },
       app: { refreshUI() {}, showToast() {}, showActionToast() {} }
     },
     getBalanceInfo: storageMod.getBalanceInfo, getBalanceLabel: storageMod.getBalanceLabel,
@@ -197,4 +197,68 @@ test('wallet: a fast double tap on an amount does not also answer the next pendi
   const c = storage.getCard('m1');
   assert.equal(c.balance, 950, 'only one $50 deducted');
   assert.equal(c.usage.find(u => u.id === 'U2').status, 'pending', 'second prompt is still waiting for its own answer');
+});
+
+// ---------- 主人決定 (1)：補記 / 略過之後，這次打開要連續出示 20 秒才記；全螢幕或換卡照 5 秒 ----------
+
+async function ticks(view, n) {
+  for (let i = 0; i < n; i++) view.tick();
+  await new Promise(r => setTimeout(r, 20));
+}
+
+function answeredSetup(extraCards = []) {
+  const card = fakeCard({ usage: [{ id: 'U1', at: '2026-12-22T00:12:00.000Z', status: 'pending' }] });
+  const env = loadWalletView({ cards: [card, ...extraCards] });
+  env.view.sessionStartedAt = '2026-12-24T00:00:00.000Z';
+  env.view.currentId = 'm1';
+  env.view.renderedKey = 'k';
+  env.view.renderPrompt();
+  return env;
+}
+const newUses = (storage, id = 'm1') => storage.getCard(id).usage.filter(u => u.id.startsWith('use_')).length;
+
+test('dwell: without answering the prompt a 5-second showing is still recorded (checkout is not missed)', async () => {
+  const { view, storage } = answeredSetup();
+  await ticks(view, 6);
+  assert.equal(newUses(storage), 1);
+});
+
+test('dwell: after answering the prompt, 5-19 seconds of showing is not recorded; 20 seconds is', async () => {
+  const { view, storage } = answeredSetup();
+  view.handlePromptClick({ target: { closest: () => ({ dataset: { usage: 'none' } }) } });
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(storage.getCard('m1').usage.find(u => u.id === 'U1').status, 'none');
+  await ticks(view, 16);
+  assert.equal(newUses(storage), 0, 'answering at home must not log another possible use');
+  await ticks(view, 5);
+  assert.equal(newUses(storage), 1, 'continuously shown for 20 s still counts');
+});
+
+test('dwell: after skip-all the 20-second rule also applies', async () => {
+  const { view, storage } = answeredSetup();
+  await view.skipAll();
+  await ticks(view, 10);
+  assert.equal(newUses(storage), 0);
+});
+
+test('dwell: after answering, opening fullscreen goes back to the normal 5 seconds', async () => {
+  const { view, storage } = answeredSetup();
+  view.handlePromptClick({ target: { closest: () => ({ dataset: { usage: 'unknown' } }) } });
+  await new Promise(r => setTimeout(r, 20));
+  view.openFullscreen();
+  await ticks(view, 6);
+  assert.equal(newUses(storage), 1);
+});
+
+test('dwell: after answering, swiping to another card goes back to the normal 5 seconds', async () => {
+  const other = fakeCard({ id: 'm2', code: '9999000033334444', code1: '9999000033334444', code2: 'FAKE0002', addedAt: '2026-12-02T01:00:00.000Z', createdAt: '2026-12-02T01:00:00.000Z' });
+  const { view, storage } = answeredSetup([other]);
+  view.render();
+  view.handlePromptClick({ target: { closest: () => ({ dataset: { usage: 'none' } }) } });
+  await new Promise(r => setTimeout(r, 20));
+  view.step(1);
+  const shown = view.currentId;
+  assert.notEqual(shown, 'm1');
+  await ticks(view, 6);
+  assert.equal(newUses(storage, shown), 1);
 });

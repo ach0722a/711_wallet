@@ -8,6 +8,8 @@
  */
 
 const WALLET_DWELL_MS = 5000;
+// 這次打開已經回答或略過補記提示 (多半是在家專心補記，不是在結帳)：要連續出示 20 秒才算；按全螢幕或換到別張卡就回到 5 秒
+const WALLET_DWELL_AFTER_ANSWER_MS = 20000;
 const WALLET_TICK_MS = 1000;
 // 離開 App 超過這個時間再回來，算「下次打開」(短暫拉下通知列不算，避免結帳中提示條插進來推動條碼)
 const WALLET_NEW_SESSION_AFTER_MS = 60 * 1000;
@@ -61,6 +63,7 @@ class WalletView {
     this.customOpen = false;
     this.answering = false;
     this.promptReadyAt = 0;
+    this.dwellNeedMs = WALLET_DWELL_MS;
     this.dwell = { cardId: null, startedAt: '', elapsed: 0, recorded: false };
     this.tickTimer = null;
     this.touchStart = null;
@@ -145,6 +148,7 @@ class WalletView {
         // 下次打開：之前記下的「可能用過」現在可以問了
         this.sessionStartedAt = new Date().toISOString();
         this.hiddenAt = 0;
+        this.dwellNeedMs = WALLET_DWELL_MS;
         this.render();
       }
     });
@@ -317,6 +321,7 @@ class WalletView {
     const idx = this.order.findIndex(c => c.id === this.currentId);
     const nextIdx = (Math.max(0, idx) + delta + this.order.length) % this.order.length;
     this.currentId = this.order[nextIdx].id;
+    this.dwellNeedMs = WALLET_DWELL_MS;
     this.renderCard();
     this.renderNav();
   }
@@ -339,7 +344,7 @@ class WalletView {
     }
     if (this.dwell.recorded) return;
     this.dwell.elapsed += WALLET_TICK_MS;
-    if (this.dwell.elapsed >= WALLET_DWELL_MS) {
+    if (this.dwell.elapsed >= this.dwellNeedMs) {
       this.dwell.recorded = true;
       // 只記時間、不扣款、不跳窗；畫面文字也先不動，避免結帳中條碼位置跳動 (下次換卡或打開時才更新)
       window.cardStorage.recordPossibleUse(card.id, this.dwell.startedAt).catch(err => {
@@ -449,6 +454,7 @@ class WalletView {
     try {
       const res = await window.cardStorage.answerUsage(cardId, usageId, answer);
       this.customOpen = false;
+      this.afterPromptHandled();
       const card = res.card;
       let msg;
       if (answer.type === 'paid') {
@@ -476,8 +482,15 @@ class WalletView {
   async skipAll() {
     const count = await window.cardStorage.skipAllPendingUses(this.sessionStartedAt);
     this.customOpen = false;
+    this.afterPromptHandled();
     window.app?.refreshUI();
     if (count > 0) window.app?.showToast(`已略過 ${count} 筆，餘額會標示「最多剩」，可隨時點餘額改正確`, 'info');
+  }
+
+  // 回答 / 略過之後重新計時，而且這次打開要連續出示 20 秒才記 (避免在家補記時又多記一筆)
+  afterPromptHandled() {
+    this.dwellNeedMs = WALLET_DWELL_AFTER_ANSWER_MS;
+    this.resetDwell();
   }
 
   // ===== 卡片動作 =====
@@ -508,6 +521,8 @@ class WalletView {
     if (!card || !presenter) return;
     presenter.currentCard = card;
     this._fullscreenFromWallet = true;
+    // 按全螢幕就是要給店員刷：照原本 5 秒算
+    this.dwellNeedMs = WALLET_DWELL_MS;
     presenter.openFullscreenBarcode();
   }
 
