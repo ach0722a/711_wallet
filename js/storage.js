@@ -296,13 +296,30 @@ function computeQuickAmounts(cards, size = 4) {
 
 // 合併同一張卡兩個版本的使用紀錄 (winner 的餘額為準)：
 // 只在 loser 才有的紀錄補進來；若 loser 那邊已扣款，winner 的餘額沒有這筆，改標「不記得」讓餘額顯示「最多剩」，絕不重複扣款
+// 另外：loser 才有的扣款 / 改餘額紀錄 (不是補記來的) 代表勝方餘額沒算到它，同樣補一筆「不記得」，id 固定所以重複合併不會一直加
+function lostBalanceChanges(winner, loser) {
+  const winHist = Array.isArray(winner.history) ? winner.history : [];
+  const loseHist = Array.isArray(loser.history) ? loser.history : [];
+  if (loseHist.length === 0) return [];
+  const histKey = (h) => `${h.date}|${h.type}|${h.amount}`;
+  const winKeys = new Set(winHist.filter(Boolean).map(histKey));
+  const out = [];
+  for (const h of loseHist) {
+    if (!h || (h.type !== 'deduct' && h.type !== 'edit') || h.usageId) continue;
+    const amt = parseFiniteNumber(h.amount);
+    if (amt === null || amt <= 0 || !isValidIso(h.date) || winKeys.has(histKey(h))) continue;
+    out.push({ id: `hist_${h.type}_${h.date}`, at: h.date, status: 'unknown', merged: true });
+  }
+  return out;
+}
+
 function mergeUsageInto(winner, loser) {
   if (!winner || !loser) return { card: winner, changed: false };
   const loserUsage = Array.isArray(loser.usage) ? loser.usage : [];
-  if (loserUsage.length === 0) return { card: winner, changed: false };
   const winUsage = Array.isArray(winner.usage) ? winner.usage : [];
   const known = new Set(winUsage.map(ev => ev && ev.id));
-  const additions = [];
+  const additions = lostBalanceChanges(winner, loser).filter(ev => !known.has(ev.id));
+  if (loserUsage.length === 0 && additions.length === 0) return { card: winner, changed: false };
   for (const ev of loserUsage) {
     if (!ev || !ev.id || known.has(ev.id) || !isValidIso(ev.at)) continue;
     if (ev.status === 'none' || ev.status === 'settled') {

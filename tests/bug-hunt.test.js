@@ -1,0 +1,120 @@
+// bug-hunt：逐一重現後才修的 bug (全部使用假卡號，不連任何線上服務)
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const storageMod = require('../js/storage.js');
+const { CardStorage, mergeCardLists, getBalanceLabel, countUnrecordedUses } = storageMod;
+
+function memLS() {
+  const store = new Map();
+  return {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+    removeItem: (k) => { store.delete(k); },
+    clear: () => store.clear()
+  };
+}
+
+function fakeCard(over = {}) {
+  return {
+    id: 'm1', code: '9999000011112222', code1: '9999000011112222', code2: 'FAKE0001',
+    cardType: 'money', name: '假卡', brand: '711',
+    faceValue: 1000, balance: 1000, status: 'active',
+    createdAt: '2026-12-01T01:00:00.000Z', updatedAt: '2026-12-01T01:00:00.000Z', addedAt: '2026-12-01T01:00:00.000Z',
+    usage: [],
+    history: [{ date: '2026-12-01T01:00:00.000Z', type: 'create', amount: 1000, balanceAfter: 1000, note: '初始建立卡片' }],
+    ...over
+  };
+}
+
+// 兩台裝置都從同一版開始：A 在詳情頁直接扣 $100；B 還沒同步就出示了條碼 (自動記一次可能用過，updatedAt 較新)
+function twoDevices() {
+  const base = fakeCard();
+  const a = {
+    ...base, balance: 900, updatedAt: '2026-12-24T02:00:00.000Z',
+    history: [{ date: '2026-12-24T02:00:00.000Z', type: 'deduct', amount: 100, balanceAfter: 900, note: '結帳扣款 $100' }, ...base.history]
+  };
+  const b = {
+    ...base, updatedAt: '2026-12-24T03:00:00.000Z',
+    usage: [{ id: 'B1', at: '2026-12-24T02:59:00.000Z', status: 'pending' }]
+  };
+  return { a, b };
+}
+
+test('merge: a manual deduction made only on the losing device is not silently dropped (balance becomes "最多剩")', () => {
+  const { a, b } = twoDevices();
+  const [merged] = mergeCardLists([a], [b], {});
+  assert.equal(merged.balance, 1000, 'winner balance kept (never guess / double deduct)');
+  assert.notEqual(getBalanceLabel(merged).startsWith('剩 '), true, 'must not claim an exact balance while a deduction from the other device is missing');
+  assert.equal(countUnrecordedUses(merged), 2, 'B1 still pending + the other device deduction');
+
+  // 合併結果再跟任一邊合併都不會一直變 (不會每次同步都多一筆)
+  const [again] = mergeCardLists([merged], [a], {});
+  assert.equal(again.updatedAt, merged.updatedAt);
+  assert.equal(again.usage.length, merged.usage.length);
+});
+
+test('merge: nothing is flagged when the winner already contains the loser history (normal newer version)', () => {
+  const { a } = twoDevices();
+  const newer = {
+    ...a, balance: 850, updatedAt: '2026-12-24T04:00:00.000Z',
+    history: [{ date: '2026-12-24T04:00:00.000Z', type: 'deduct', amount: 50, balanceAfter: 850, note: '結帳扣款 $50' }, ...a.history]
+  };
+  const [merged] = mergeCardLists([newer], [a], {});
+  assert.equal(getBalanceLabel(merged), '剩 $850');
+  assert.equal(merged.updatedAt, newer.updatedAt);
+});
+
+test('merge: an undone answer (history entry removed on purpose) is not flagged as missing', () => {
+  const paid = fakeCard({
+    balance: 950, updatedAt: '2026-12-24T02:00:00.000Z',
+    usage: [{ id: 'U1', at: '2026-12-24T01:00:00.000Z', status: 'paid', amount: 50 }],
+    history: [{ date: '2026-12-24T02:00:00.000Z', type: 'deduct', amount: 50, spent: 50, usageId: 'U1', balanceAfter: 950 }]
+  });
+  const undone = fakeCard({ balance: 1000, updatedAt: '2026-12-24T02:00:01.000Z', usage: [{ id: 'U1', at: '2026-12-24T01:00:00.000Z', status: 'pending' }] });
+  const [merged] = mergeCardLists([undone], [paid], {});
+  assert.equal(merged.balance, 1000);
+  assert.equal(countUnrecordedUses(merged), 1, 'only the pending use itself');
+});
+
+test('merge: a lost deduction older than the winner\'s verified balance is already covered', () => {
+  const { a } = twoDevices();
+  const verified = fakeCard({ balance: 880, balanceVerifiedAt: '2026-12-24T05:00:00.000Z', updatedAt: '2026-12-24T05:00:00.000Z' });
+  const [merged] = mergeCardLists([verified], [a], {});
+  assert.equal(getBalanceLabel(merged), '剩 $880');
+});
+
+test('cloud sync: a deduction on this device that lost to a newer cloud copy is flagged, not dropped', async () => {
+  global.localStorage = memLS();
+  const storage = new CardStorage();
+  storage.db = null;
+  const { a, b } = twoDevices();
+  storage.cards = [a];
+  const written = [];
+  const fb = {
+    collection: (...p) => ({ path: p.slice(1).join('/') }),
+    doc: (...p) => ({ path: p.slice(1).join('/') }),
+    getDocsFromServer: async () => ({ forEach: (fn) => fn({ id: 'm1', data: () => JSON.parse(JSON.stringify(b)) }) }),
+    getDocFromServer: async () => ({ exists: () => true, data: () => ({ brands: storage.settings.brands, brandsUpdatedAt: '9999' }) }),
+    writeBatch: () => ({ set: (ref, data) => written.push({ ref, data }), commit: async () => {} })
+  };
+  const code = fs.readFileSync(path.join(__dirname, '..', 'js', 'cloud-sync.js'), 'utf8');
+  const sandbox = {
+    console, setTimeout, clearTimeout, navigator: { onLine: true },
+    document: { addEventListener() {}, visibilityState: 'visible' },
+    window: { cardStorage: storage },
+    mergeUsageInto: storageMod.mergeUsageInto,
+    nextTimestamp: (prev) => new Date(Math.max(Date.now(), Date.parse(prev) + 1)).toISOString()
+  };
+  vm.runInNewContext(code, sandbox);
+  const cloud = sandbox.window.cloudSync;
+  cloud.fb = fb; cloud.db = {}; cloud.user = { uid: 'fake-uid' };
+  await cloud.syncNow();
+  const card = storage.getCard('m1');
+  assert.ok(getBalanceLabel(card).startsWith('最多剩'), getBalanceLabel(card));
+  const upload = written.find(w => w.ref.path.endsWith('cards/m1'));
+  assert.ok(upload, 'flagged card is uploaded so the other device shows it too');
+});
