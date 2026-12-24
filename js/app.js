@@ -7,6 +7,33 @@
  * 3. 卡片清單與手動輸入均支援雙段條碼標註。
  */
 
+const RELOAD_VIEW_KEY = '711_reload_view';
+
+// 新版接管後的重新載入：不忙就馬上載入；忙的話每秒再看一次，切到背景時一定載入 (只載入一次)
+function createDeferredReloader({ isBusy, reload, doc = document, intervalMs = 1000 }) {
+  let pending = false;
+  let done = false;
+  let timer = null;
+  const attempt = (force) => {
+    if (!pending || done) return;
+    if (!force && isBusy()) return;
+    done = true;
+    if (timer) clearInterval(timer);
+    reload();
+  };
+  doc.addEventListener('visibilitychange', () => {
+    if (doc.visibilityState === 'hidden') attempt(true);
+  });
+  return {
+    request() {
+      if (pending) return;
+      pending = true;
+      attempt(false);
+      if (!done) timer = setInterval(() => attempt(false), intervalMs);
+    }
+  };
+}
+
 class AppController {
   constructor() {
     this.currentFilter = 'all';
@@ -37,6 +64,13 @@ class AppController {
     this.showWalletView();
     this.refreshUI();
     this.isAppReady = true;
+    // 套用更新而重新載入前在「全部卡片」的話，回到原本的畫面
+    try {
+      if (sessionStorage.getItem(RELOAD_VIEW_KEY) === 'list') {
+        sessionStorage.removeItem(RELOAD_VIEW_KEY);
+        this.showListView();
+      }
+    } catch (e) {}
 
     // 有設定 Firebase 才會連線，不擋住畫面
     window.cloudSync.init();
@@ -50,14 +84,19 @@ class AppController {
         })
         .catch(err => console.warn('[PWA] Service Worker 註冊失敗:', err));
 
-      // 僅在原本已有舊版 SW 接管時才提示更新，避免首次安裝誤報
-      let refreshing = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (hadController && !refreshing) {
-          refreshing = true;
-          this.showToast('🚀 偵測到新版本，正在重新載入套用更新...', 'success');
-          setTimeout(() => window.location.reload(), 900);
+      // 僅在原本已有舊版 SW 接管時才重新載入套用更新，避免首次安裝誤報。
+      // 新版 SW 已經接管並快取好新檔案 (離線也能開)；只是正在出示條碼時先不載入，免得結帳中條碼閃掉，
+      // 等切到背景、或離開條碼畫面且沒開任何視窗時才載入
+      const reloader = createDeferredReloader({
+        isBusy: () => this.isPresentingForReload(),
+        reload: () => {
+          const list = document.getElementById('list-view');
+          try { if (list && !list.hidden) sessionStorage.setItem(RELOAD_VIEW_KEY, 'list'); } catch (e) {}
+          window.location.reload();
         }
+      });
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController) reloader.request();
       });
     }
   }
@@ -404,6 +443,14 @@ class AppController {
     if (manualBtn) manualBtn.addEventListener('click', () => this.openManualAddModal());
     const backBtn = document.getElementById('btn-back-to-wallet');
     if (backBtn) backBtn.addEventListener('click', () => this.showWalletView());
+  }
+
+  // 現在重新載入會不會打斷使用者：結帳畫面正在出示條碼，或開著任何視窗 (全螢幕、詳情、掃描、選單…)
+  isPresentingForReload() {
+    const wallet = document.getElementById('wallet-view');
+    const showingBarcode = Boolean(wallet && !wallet.hidden && window.walletView && window.walletView.currentId);
+    const dialogOpen = Boolean(document.querySelector('.modal-overlay.active, .bottom-sheet-modal.active, .fullscreen-barcode-modal.active'));
+    return showingBarcode || dialogOpen;
   }
 
   openMenu() {

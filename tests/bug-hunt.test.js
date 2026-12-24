@@ -262,3 +262,63 @@ test('dwell: after answering, swiping to another card goes back to the normal 5 
   await ticks(view, 6);
   assert.equal(newUses(storage, shown), 1);
 });
+
+// ---------- 主人決定 (4)：新版接管後，出示條碼時不重新載入；切到背景或離開條碼畫面才載入 ----------
+
+function loadAppScript({ walletHidden = false, currentId = 'm1', activeModal = false } = {}) {
+  const listeners = {};
+  const els = { 'wallet-view': { hidden: walletHidden }, 'list-view': { hidden: !walletHidden } };
+  const document = {
+    visibilityState: 'visible',
+    getElementById: (id) => els[id] || null,
+    querySelector: () => (activeModal ? {} : null),
+    addEventListener: (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); }
+  };
+  const timers = [];
+  const sandbox = {
+    console, document, sessionStorage: memLS(),
+    setInterval: (fn) => { timers.push(fn); return timers.length; }, clearInterval: (id) => { timers[id - 1] = null; },
+    window: { walletView: { currentId } }
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8'), sandbox);
+  const runTimers = () => timers.forEach(fn => fn && fn());
+  const hide = () => { document.visibilityState = 'hidden'; (listeners.visibilitychange || []).forEach(fn => fn()); };
+  return { sandbox, app: sandbox.window.app, document, els, runTimers, hide };
+}
+
+test('update reload: waits while the barcode is shown and reloads as soon as the app goes to the background', () => {
+  const env = loadAppScript();
+  let reloads = 0;
+  const r = env.sandbox.createDeferredReloader({ isBusy: () => env.app.isPresentingForReload(), reload: () => { reloads++; }, doc: env.document });
+  r.request();
+  env.runTimers(); env.runTimers();
+  assert.equal(reloads, 0, 'no reload while the checkout barcode is on screen');
+  env.hide();
+  assert.equal(reloads, 1);
+  env.runTimers();
+  assert.equal(reloads, 1, 'only once');
+});
+
+test('update reload: reloads once the user leaves the barcode screen (list view, no dialog open)', () => {
+  const env = loadAppScript();
+  let reloads = 0;
+  const r = env.sandbox.createDeferredReloader({ isBusy: () => env.app.isPresentingForReload(), reload: () => { reloads++; }, doc: env.document });
+  r.request();
+  env.runTimers();
+  assert.equal(reloads, 0);
+  env.els['wallet-view'].hidden = true;
+  env.els['list-view'].hidden = false;
+  env.runTimers();
+  assert.equal(reloads, 1);
+});
+
+test('update reload: not presenting -> reloads right away; a dialog (fullscreen, detail, scanner) counts as busy', () => {
+  const idle = loadAppScript({ walletHidden: true });
+  let n = 0;
+  idle.sandbox.createDeferredReloader({ isBusy: () => idle.app.isPresentingForReload(), reload: () => { n++; }, doc: idle.document }).request();
+  assert.equal(n, 1);
+  const noCards = loadAppScript({ currentId: null });
+  assert.equal(noCards.app.isPresentingForReload(), false, 'empty wallet has no barcode to protect');
+  const modal = loadAppScript({ walletHidden: true, activeModal: true });
+  assert.equal(modal.app.isPresentingForReload(), true);
+});
