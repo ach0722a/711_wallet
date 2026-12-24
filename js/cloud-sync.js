@@ -310,6 +310,14 @@ class CloudSync {
           : (localCard ? { card: localCard, at: localAt } : null);
         const remoteDoc = remote.get(id);
         const remoteAt = remoteDoc ? (remoteDoc.updatedAt || '') : '';
+        // 雲端是刪除紀錄，但本機這張是之後才從備份匯回來的 ➔ 以匯回來的為準，時間往後推讓其他裝置也拿回來
+        if (localVersion && localVersion.card && remoteDoc && remoteDoc.deleted && remoteAt >= localAt &&
+            (localCard.restoredAt || '') > remoteAt) {
+          const card = { ...localCard, updatedAt: this.bumpTime(remoteAt) };
+          writes.push({ ref: this.cardRef(id), data: this.toCloudCard(card) });
+          merged.push(card);
+          continue;
+        }
 
         if (localVersion && (!remoteDoc || localVersion.at > remoteAt)) {
           // 本機較新 ➔ 上傳 (另一台裝置記到的「可能用過」一併保留，不重複扣款)

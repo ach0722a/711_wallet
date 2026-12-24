@@ -1719,7 +1719,8 @@ class CardStorage {
     const normalizedCards = [];
     for (const raw of rawCards) {
       const norm = normalizeCardRecord(raw, DEFAULT_BRAND);
-      if (norm) normalizedCards.push(norm);
+      // 記下「使用者剛從備份匯回來」：雲端上比這更早的刪除紀錄不能再把它刪掉 (本機的刪除紀錄同步後就清掉了，這裡看不到)
+      if (norm) normalizedCards.push({ ...norm, restoredAt: now });
     }
 
     let addedCount = 0;
