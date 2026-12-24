@@ -310,9 +310,9 @@ class CloudSync {
           : (localCard ? { card: localCard, at: localAt } : null);
         const remoteDoc = remote.get(id);
         const remoteAt = remoteDoc ? (remoteDoc.updatedAt || '') : '';
-        // 雲端是刪除紀錄，但本機這張是之後才從備份匯回來的 ➔ 以匯回來的為準，時間往後推讓其他裝置也拿回來
+        // 雲端是刪除紀錄，但本機這張是之後 (同一毫秒也算，寧可留著不要不見) 才從備份匯回來的 ➔ 以匯回來的為準，時間往後推讓其他裝置也拿回來
         if (localVersion && localVersion.card && remoteDoc && remoteDoc.deleted && remoteAt >= localAt &&
-            (localCard.restoredAt || '') > remoteAt) {
+            (localCard.restoredAt || '') >= remoteAt) {
           const card = { ...localCard, updatedAt: this.bumpTime(remoteAt) };
           writes.push({ ref: this.cardRef(id), data: this.toCloudCard(card) });
           merged.push(card);

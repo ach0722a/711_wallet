@@ -49,6 +49,19 @@ test('old 11-column CSV without 沒記次數 still imports with an exact balance
 });
 
 // ---------- 較舊 JSON 備份匯入 vs 雲端 ----------
+// 固定時鐘：每一步由測試自己往前推，不靠真實時間 (電腦很忙或同一毫秒時結果才不會變)
+const RealDate = Date;
+let clock = 0;
+class FixedDate extends RealDate {
+  constructor(...a) { if (a.length === 0) super(clock); else super(...a); }
+  static now() { return clock; }
+}
+async function withFixedClock(fn) {
+  clock = RealDate.parse('2026-12-01T08:00:00.000Z');
+  global.Date = FixedDate;
+  try { await fn(); } finally { global.Date = RealDate; }
+}
+const later = (ms = 60000) => { clock += ms; };
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -62,11 +75,11 @@ function fakeCloud(storage, remote) {
     writeBatch: () => { const w = []; return { set: (ref, data) => w.push({ ref, data }), commit: async () => { for (const x of w) if (x.ref.path.includes('/cards/')) remote.set(x.ref.id, JSON.parse(JSON.stringify(x.data))); } }; }
   };
   const sandbox = {
-    console: { warn() {}, log() {} }, setTimeout: () => 0, clearTimeout() {}, navigator: { onLine: true },
+    console: { warn() {}, log() {} }, setTimeout: () => 0, clearTimeout() {}, navigator: { onLine: true }, Date: FixedDate,
     document: { addEventListener() {}, visibilityState: 'visible' },
     window: { cardStorage: storage },
     mergeUsageInto: storageMod.mergeUsageInto,
-    nextTimestamp: (prev) => new Date(Math.max(Date.now(), Date.parse(prev || 0) + 1)).toISOString()
+    nextTimestamp: (prev) => new FixedDate(Math.max(FixedDate.now(), (prev ? FixedDate.parse(prev) : 0) + 1)).toISOString()
   };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'cloud-sync.js'), 'utf8'), sandbox);
   const cloud = sandbox.window.cloudSync;
@@ -74,7 +87,7 @@ function fakeCloud(storage, remote) {
   return cloud;
 }
 
-test('a card deleted and synced, then restored from an older JSON backup, is not deleted again by the cloud', async () => {
+test('a card deleted and synced, then restored from an older JSON backup, is not deleted again by the cloud', () => withFixedClock(async () => {
   quiet();
   const remote = new Map();
   const s = await freshStorage();
@@ -83,7 +96,7 @@ test('a card deleted and synced, then restored from an older JSON backup, is not
   await s.deductCard(c.id, 50);
   const backup = s.exportJSON();
   await cloud.syncNow();
-  await new Promise(r => setTimeout(r, 5));
+  later();
   await s.deleteCard(c.id);
   await cloud.syncNow();
   assert.equal(s.cards.length, 0);
@@ -91,7 +104,7 @@ test('a card deleted and synced, then restored from an older JSON backup, is not
   assert.equal(remote.get(c.id).deleted, true);
 
   // 刪錯了，用較舊的備份匯回來 (介面上的匯入是 merge)
-  await new Promise(r => setTimeout(r, 5));
+  later();
   const res = await s.importJSON(backup, 'merge');
   assert.equal(res.addedCount, 1);
   await cloud.syncNow();
@@ -100,21 +113,39 @@ test('a card deleted and synced, then restored from an older JSON backup, is not
   assert.ok(!remote.get(c.id).deleted, 'restored card is uploaded so other devices get it back too');
 
   // 之後真的刪掉，還是刪得掉
-  await new Promise(r => setTimeout(r, 5));
+  later();
   await s.deleteCard(s.cards[0].id);
   await cloud.syncNow();
   assert.equal(s.cards.length, 0);
   assert.equal(remote.get(c.id).deleted, true);
-});
+}));
 
-test('importing an older backup on a fresh device does not override newer cloud balances', async () => {
+test('the restore also wins when the backup is imported in the same millisecond as the synced delete', () => withFixedClock(async () => {
+  quiet();
+  const remote = new Map();
+  const s = await freshStorage();
+  const cloud = fakeCloud(s, remote);
+  const c = await s.addCard({ code1: '9999000066667777', code2: 'FAKE0005', faceValue: 300 });
+  const backup = s.exportJSON();
+  await cloud.syncNow();
+  later();
+  await s.deleteCard(c.id);
+  await cloud.syncNow();
+  // 不推時鐘：匯入時間和雲端刪除紀錄同一毫秒
+  await s.importJSON(backup, 'merge');
+  await cloud.syncNow();
+  assert.equal(s.cards.length, 1, 'a tie keeps the restored card (data must not disappear)');
+  assert.ok(!remote.get(c.id).deleted);
+}));
+
+test('importing an older backup on a fresh device does not override newer cloud balances', () => withFixedClock(async () => {
   quiet();
   const remote = new Map();
   const a = await freshStorage();
   const cloudA = fakeCloud(a, remote);
   const c = await a.addCard({ code1: '9999000077778888', code2: 'FAKE0004', faceValue: 500 });
   const backup = a.exportJSON();
-  await new Promise(r => setTimeout(r, 5));
+  later();
   await a.deductCard(c.id, 120);
   await cloudA.syncNow();
 
@@ -124,4 +155,4 @@ test('importing an older backup on a fresh device does not override newer cloud 
   await fakeCloud(b, remote).syncNow();
   assert.equal(b.cards.length, 1, 'no duplicate');
   assert.equal(getBalanceLabel(b.cards[0]), '剩 $380');
-});
+}));

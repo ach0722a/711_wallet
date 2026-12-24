@@ -155,5 +155,9 @@ async function runSeed(seed, steps = 120) {
 console.warn = () => {}; console.log = () => {};
 test('random op sequences on two devices keep balances honest', async () => {
   const seeds = Number(process.env.FUZZ_SEEDS || 300);
-  for (let s = 1; s <= seeds; s++) await runSeed(s);
+  try {
+    for (let s = 1; s <= seeds; s++) await runSeed(s);
+  } finally {
+    global.Date = RealDate;
+  }
 });
