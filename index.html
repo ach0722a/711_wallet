@@ -20,7 +20,7 @@
   <script src="vendor/qrcode.min.js"></script>
 
   <!-- 應用樣式表 -->
-  <link rel="stylesheet" href="css/style.css?v=19.0">
+  <link rel="stylesheet" href="css/style.css?v=20.0">
 </head>
 <body>
 
@@ -32,14 +32,8 @@
         <h1 class="brand-title">商品卡<span>皮夾</span></h1>
       </div>
       <div class="header-actions">
-        <button class="btn-icon-header" id="btn-open-repair" title="條碼修復與圖像還原工具">
-          🛠️
-        </button>
-        <button class="btn-icon-header" id="btn-open-backup" title="資料備份與管理">
-          💾
-        </button>
-        <button class="btn-icon-header" id="btn-open-settings" title="設定 (通路品牌 / 雲端同步)">
-          ⚙️
+        <button type="button" class="btn-icon-header btn-menu-header" id="btn-open-menu" title="選單：卡片列表、加卡、備份、設定" aria-label="開啟選單" aria-haspopup="dialog">
+          ☰
         </button>
       </div>
     </div>
@@ -47,7 +41,46 @@
 
   <!-- 主視圖內容區 -->
   <main class="main-content">
-    
+
+    <!-- =====================================================================
+         結帳畫面 (打開 App 預設顯示)：正在用的那張卡的大條碼，左右滑換卡
+         ===================================================================== -->
+    <section class="wallet-view" id="wallet-view" aria-label="結帳條碼">
+      <!-- 事後補記：不擋條碼的小提示條 -->
+      <div class="usage-prompt" id="usage-prompt" role="region" aria-live="polite" hidden></div>
+
+      <div class="wallet-stage" id="wallet-stage">
+        <!-- 由 wallet-view.js 動態渲染 -->
+      </div>
+
+      <div class="wallet-nav" id="wallet-nav" hidden>
+        <button type="button" class="wallet-nav-btn" id="btn-wallet-prev" aria-label="上一張">‹</button>
+        <div class="wallet-dots" id="wallet-dots" aria-live="polite"></div>
+        <button type="button" class="wallet-nav-btn" id="btn-wallet-next" aria-label="下一張">›</button>
+      </div>
+
+      <!-- 沒有任何卡時直接引導加卡 -->
+      <div class="wallet-empty" id="wallet-empty" hidden>
+        <div class="empty-icon">💳</div>
+        <div class="empty-title" id="wallet-empty-title">還沒有卡片，先加第一張</div>
+        <div class="empty-desc" id="wallet-empty-desc">對準卡片背面的條碼，自動讀卡號與檢核碼</div>
+        <div class="wallet-empty-actions">
+          <button type="button" class="btn-scan-main" data-action="wallet-scan">⚡ 掃描加卡</button>
+          <button type="button" class="btn-manual-main" data-action="wallet-manual">➕ 手動輸入</button>
+        </div>
+        <button type="button" class="btn-link" id="btn-wallet-empty-list" data-action="wallet-list" hidden>📋 看全部卡片</button>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         卡片列表 (從選單開啟)：統計、搜尋、篩選
+         ===================================================================== -->
+    <section class="list-view" id="list-view" aria-label="全部卡片" hidden>
+    <div class="list-view-header">
+      <button type="button" class="btn-link" id="btn-back-to-wallet">‹ 回結帳畫面</button>
+      <span class="list-view-title">全部卡片</span>
+    </div>
+
     <!-- 頂部資產總覽儀表板 -->
     <section class="dashboard-card">
       <div class="dashboard-hero">
@@ -107,11 +140,28 @@
     <section class="cards-grid" id="cards-grid">
       <!-- 由 app.js 動態渲染 -->
     </section>
+    </section>
 
   </main>
 
+  <!-- 選單：原本首頁的列表、搜尋、統計、修復、備份、設定都收在這裡 -->
+  <div class="modal-overlay app-menu-overlay" id="app-menu" role="dialog" aria-modal="true" aria-label="選單">
+    <div class="app-menu-sheet">
+      <div class="app-menu-head">
+        <span class="backup-title">選單</span>
+        <button type="button" class="btn-close-sheet" id="btn-close-menu" aria-label="關閉選單">✕</button>
+      </div>
+      <button type="button" class="app-menu-item" id="btn-menu-list">📋 全部卡片<small>搜尋・篩選・統計</small></button>
+      <button type="button" class="app-menu-item" id="btn-menu-scan">⚡ 掃描加卡</button>
+      <button type="button" class="app-menu-item" id="btn-menu-manual">➕ 手動加卡</button>
+      <button type="button" class="app-menu-item" id="btn-open-repair">🛠️ 條碼修復</button>
+      <button type="button" class="app-menu-item" id="btn-open-backup">💾 備份與匯入</button>
+      <button type="button" class="app-menu-item" id="btn-open-settings">⚙️ 設定<small>通路・主題・雲端同步</small></button>
+    </div>
+  </div>
+
   <!-- 底部常駐懸浮快捷鍵 -->
-  <footer class="bottom-dock">
+  <footer class="bottom-dock" id="bottom-dock">
     <div class="dock-inner">
       <button class="btn-scan-main" id="btn-start-scan">
         <span>⚡ 連續極速掃描</span>
@@ -132,11 +182,6 @@
         <span>🎯 已連掃：</span>
         <span id="scanner-live-count">0</span>
         <span>張</span>
-      </div>
-
-      <div class="mode-toggle-group">
-        <button class="mode-toggle-btn active" data-mode="dual">雙段條碼</button>
-        <button class="mode-toggle-btn" data-mode="single">單段條碼</button>
       </div>
 
       <div class="scanner-tool-actions">
@@ -186,20 +231,31 @@
       </div>
     </div>
 
-    <!-- 掃描通路選擇 (品牌與檢查規則請到 ⚙️ 設定調整) -->
-    <div class="preset-selector-bar">
-      <span class="preset-title">掃描通路:</span>
-      <select class="scanner-brand-select" id="scanner-brand-select"></select>
-    </div>
+    <!-- 通路與單雙段會依讀到的條碼自動判斷；判斷不了才需要手動改 -->
+    <details class="scanner-advanced" id="scanner-advanced">
+      <summary>通路：<span id="scanner-brand-summary">7-11 雙段</span>（自動判斷，點此手動改）</summary>
+      <div class="preset-selector-bar">
+        <span class="preset-title">掃描通路:</span>
+        <select class="scanner-brand-select" id="scanner-brand-select"></select>
+      </div>
+      <div class="mode-toggle-group">
+        <button type="button" class="mode-toggle-btn active" data-mode="dual">雙段條碼</button>
+        <button type="button" class="mode-toggle-btn" data-mode="single">單段條碼</button>
+      </div>
+    </details>
 
-    <!-- 預設面額選擇列 (掃描當下自動套用) -->
-    <div class="preset-selector-bar">
-      <span class="preset-title">預設類型:</span>
-      <button class="preset-pill active" data-value="100">$100卡</button>
-      <button class="preset-pill" data-value="50">$50卡</button>
-      <button class="preset-pill" data-value="200">$200卡</button>
-      <button class="preset-pill" data-value="item">🎁 商品券</button>
-      <button class="preset-pill" data-value="custom">自訂</button>
+    <!-- 讀到新卡後才問面額 (條碼裡沒有面額) -->
+    <div class="scanner-face-ask" id="scanner-face-ask" hidden>
+      <div class="face-ask-title">這張卡面額多少？<span id="face-ask-code"></span></div>
+      <div class="face-ask-chips" id="face-ask-chips"></div>
+      <div class="face-ask-custom-row">
+        <input type="number" min="1" step="1" inputmode="numeric" class="spend-input" id="face-ask-custom" placeholder="其他金額">
+        <button type="button" class="btn-primary" id="btn-face-ask-custom">確定</button>
+      </div>
+      <div class="face-ask-foot">
+        <label class="settings-check"><input type="checkbox" id="face-ask-remember"> <span>這次接下來的卡都一樣，不再問</span></label>
+        <button type="button" class="btn-pair-cancel" id="btn-face-ask-cancel">不存這張</button>
+      </div>
     </div>
 
     <!-- 相機視窗與狹窄長條動態瞄準框 (一次只抓一條碼) -->
@@ -235,6 +291,7 @@
             <button class="btn-edit-title-pencil" id="btn-rename-card" onclick="window.barcodePresenter.promptRename()" title="修改名稱">✏️ 改名</button>
           </div>
           <span class="status-badge" id="modal-card-status-badge">使用中</span>
+          <div class="card-dates-line" id="modal-card-dates"></div>
         </div>
         <button class="btn-close-sheet" id="btn-close-detail">✕</button>
       </div>
@@ -250,6 +307,7 @@
           <div>
             <span class="editor-label">目前剩餘餘額 (面額 $<span id="modal-card-facevalue">100</span>)</span>
             <div class="editor-val">$<span id="modal-card-balance">0</span></div>
+            <div class="editor-unrecorded" id="modal-card-unrecorded" hidden></div>
           </div>
           <button class="btn-edit-pencil" id="btn-edit-balance-direct">✏️ 改餘額</button>
         </div>
@@ -275,6 +333,12 @@
           <input type="number" min="1" step="1" inputmode="numeric" class="spend-input" id="quick-spend-input" placeholder="輸入本次消費金額 (元)...">
           <button class="btn-confirm-deduct" id="btn-custom-deduct">確認扣款</button>
         </div>
+      </div>
+
+      <!-- 使用紀錄 (結帳畫面自動記下的「可能用過」與補記結果) -->
+      <div class="history-section" id="modal-usage-section">
+        <div class="section-subtitle">🕒 使用紀錄</div>
+        <div class="history-list" id="modal-usage-list"></div>
       </div>
 
       <!-- 交易歷史歷程 -->
@@ -625,8 +689,8 @@
         <button type="button" class="btn-close-sheet" id="btn-close-card-form" aria-label="關閉">✕</button>
       </div>
       <input type="hidden" id="card-form-id">
-      <label class="settings-field">
-        <span>通路品牌</span>
+      <label class="settings-field" id="card-form-brand-field">
+        <span>通路品牌 <small class="field-hint" id="card-form-brand-hint"></small></span>
         <select id="card-form-brand" class="settings-input"></select>
       </label>
       <div class="settings-field">
@@ -648,7 +712,7 @@
       <div class="card-form-money-fields" id="card-form-money-fields">
         <label class="settings-field">
           <span>原面額 (元)</span>
-          <input type="number" id="card-form-facevalue" class="settings-input" min="0" step="1" inputmode="numeric" value="100">
+          <input type="number" id="card-form-facevalue" class="settings-input" min="0" step="1" inputmode="numeric" placeholder="卡片上印的金額">
         </label>
         <label class="settings-field" id="card-form-balance-field" style="display: none;">
           <span>目前餘額 (元)</span>
@@ -679,6 +743,10 @@
       </div>
       <div class="album-import-summary" id="album-import-summary">正在辨識照片...</div>
       <div class="album-import-list" id="album-import-list"></div>
+      <div class="album-face-row">
+        <span>這批卡的面額：</span>
+        <div class="face-ask-chips" id="album-face-chips"></div>
+      </div>
       <div class="sheet-footer-actions" style="margin-top: 12px;">
         <button type="button" class="btn-sheet-action btn-secondary-action" id="btn-cancel-album-import">關閉</button>
         <button type="button" class="btn-sheet-action btn-primary" id="btn-commit-album-import" disabled>✅ 存入已勾選 (0)</button>
@@ -703,12 +771,13 @@
   </div>
 
   <!-- 應用程式邏輯腳本 (附帶版本號破除快取) -->
-  <script src="js/storage.js?v=19.0"></script>
-  <script src="js/scanner.js?v=19.0"></script>
-  <script src="js/barcode-view.js?v=19.0"></script>
-  <script src="js/repair-tool.js?v=19.0"></script>
-  <script src="js/cloud-sync.js?v=19.0"></script>
-  <script src="js/settings.js?v=19.0"></script>
-  <script src="js/app.js?v=19.0"></script>
+  <script src="js/storage.js?v=20.0"></script>
+  <script src="js/scanner.js?v=20.0"></script>
+  <script src="js/barcode-view.js?v=20.0"></script>
+  <script src="js/repair-tool.js?v=20.0"></script>
+  <script src="js/cloud-sync.js?v=20.0"></script>
+  <script src="js/settings.js?v=20.0"></script>
+  <script src="js/wallet-view.js?v=20.0"></script>
+  <script src="js/app.js?v=20.0"></script>
 </body>
 </html>

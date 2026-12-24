@@ -291,7 +291,7 @@ test('auto migration upgrades 947af29 data, preserves pre-migration backup, and 
 
   assert.equal(migRes.migrated, true);
   assert.equal(migRes.count, 2);
-  assert.equal(ls.getItem(storageMod.SCHEMA_VERSION_KEY), '2');
+  assert.equal(ls.getItem(storageMod.SCHEMA_VERSION_KEY), String(storageMod.CURRENT_SCHEMA_VERSION));
 
   // Pre-migration backup exists in localStorage
   const lsBackup = JSON.parse(ls.getItem(storageMod.MIGRATION_BACKUP_KEY));

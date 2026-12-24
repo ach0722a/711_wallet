@@ -2987,3 +2987,486 @@ body {
     grid-template-columns: repeat(4, 1fr);
   }
 }
+
+/* ==========================================================================
+   easy-balance：打開就是大條碼的結帳畫面、事後補記、選單
+   ========================================================================== */
+[hidden] { display: none !important; }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* 結帳畫面不需要底部加卡列 (加卡在選單裡)，只在卡片列表顯示 */
+body.view-wallet { padding-bottom: 24px; }
+body.view-wallet .bottom-dock { display: none; }
+
+.btn-menu-header { font-size: 1.25rem; }
+
+.btn-link {
+  background: none;
+  border: none;
+  color: var(--c-neon-green);
+  font-size: 0.875rem;
+  font-weight: 700;
+  padding: 8px 4px;
+  min-height: 40px;
+  cursor: pointer;
+}
+
+[data-theme="light"] .btn-link { color: var(--c-primary); }
+
+.list-view-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.list-view-title {
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+/* ----- 結帳畫面 ----- */
+.wallet-view {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wallet-stage { touch-action: pan-y; }
+
+.wallet-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-lg);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wallet-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wallet-card-name {
+  font-size: 0.95rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* 預留兩行高度：餘額文字變長時條碼不會被推動 */
+.wallet-balance-slot {
+  min-height: 2.9rem;
+  display: flex;
+  align-items: center;
+}
+
+.wallet-balance {
+  background: none;
+  border: none;
+  color: var(--text-main);
+  font-size: 1.5rem;
+  font-weight: 900;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+  line-height: 1.2;
+  text-decoration: underline dotted rgba(148, 163, 184, 0.6);
+  text-underline-offset: 5px;
+}
+
+.wallet-balance.is-inexact {
+  color: var(--c-yellow);
+  font-size: 1.125rem;
+}
+
+[data-theme="light"] .wallet-balance.is-inexact { color: #B45309; }
+
+.wallet-item-status {
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+
+.wallet-dates {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.wallet-barcode-box {
+  cursor: zoom-in;
+  padding: 10px 6px;
+}
+
+.wallet-svg { width: 100%; max-width: 440px; }
+
+.wallet-sep { margin: 8px auto; }
+
+.wallet-card-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.wallet-card-actions .btn-sheet-action { flex: 1; min-width: 0; }
+
+.wallet-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.wallet-nav-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-light);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.wallet-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.wallet-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border-light);
+  border: 1px solid var(--text-dim);
+}
+
+.wallet-dot.active {
+  background: var(--c-primary);
+  border-color: var(--c-primary);
+  width: 18px;
+  border-radius: 999px;
+}
+
+.wallet-empty {
+  text-align: center;
+  padding: 40px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.wallet-empty-actions {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  max-width: 420px;
+  flex-wrap: wrap;
+}
+
+.wallet-empty-actions > button { flex: 1 1 140px; }
+
+/* ----- 事後補記提示條 (在條碼上方，不蓋住條碼) ----- */
+.usage-prompt {
+  background: rgba(255, 183, 3, 0.1);
+  border: 1px solid rgba(255, 183, 3, 0.45);
+  border-radius: var(--radius-md);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-theme="light"] .usage-prompt {
+  background: #FFFBEB;
+  border-color: #F59E0B;
+}
+
+.usage-prompt-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  font-size: 0.875rem;
+}
+
+.usage-prompt-card {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.usage-prompt-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.usage-chip {
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-light);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.usage-chip-amount {
+  border-color: var(--c-primary);
+  flex: 1 1 0;
+  min-width: 3.6rem;
+}
+
+.usage-chip-primary {
+  background: var(--c-primary);
+  border-color: var(--c-primary);
+  color: #FFFFFF;
+}
+
+.usage-chip-ghost { font-weight: 600; color: var(--text-muted); }
+
+.usage-chip.active {
+  background: var(--c-primary);
+  color: #FFFFFF;
+}
+
+.usage-skip-all {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  text-decoration: underline;
+  cursor: pointer;
+  min-height: 38px;
+  margin-left: auto;
+}
+
+.usage-custom-input {
+  flex: 1 1 6rem;
+  min-width: 0;
+  min-height: 38px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-light);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  padding: 4px 10px;
+  font-size: 1rem;
+}
+
+/* ----- 復原提示 ----- */
+.toast-with-action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+  max-width: calc(100vw - 24px);
+}
+
+.toast-action-btn {
+  background: var(--c-orange);
+  color: #FFFFFF;
+  border: none;
+  border-radius: var(--radius-full);
+  padding: 6px 14px;
+  min-height: 36px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* ----- 選單 ----- */
+.app-menu-overlay { justify-content: flex-end; }
+
+.app-menu-sheet {
+  background: var(--bg-surface);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  padding: 14px 16px 26px;
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.app-menu-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.app-menu-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  text-align: left;
+  width: 100%;
+  min-height: 50px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-light);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-main);
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.app-menu-item small {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+/* ----- 日期與未記次數 ----- */
+.card-dates-mini {
+  font-size: 0.6875rem;
+  color: var(--text-dim);
+  margin-top: 2px;
+}
+
+.balance-max-tag {
+  font-size: 0.6875rem;
+  margin-right: 2px;
+  color: var(--c-yellow);
+}
+
+.unrecorded-mini {
+  font-size: 0.6875rem;
+  color: var(--c-yellow);
+  text-align: right;
+}
+
+[data-theme="light"] .balance-max-tag,
+[data-theme="light"] .unrecorded-mini { color: #B45309; }
+
+.card-dates-line {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.editor-unrecorded {
+  font-size: 0.75rem;
+  color: var(--c-yellow);
+  margin-top: 2px;
+}
+
+[data-theme="light"] .editor-unrecorded { color: #B45309; }
+
+.field-hint {
+  font-size: 0.6875rem;
+  color: var(--c-neon-green);
+  font-weight: 600;
+}
+
+/* ----- 加卡：自動判斷通路、讀到才問面額 ----- */
+.scanner-advanced {
+  margin: 0 16px 8px;
+  color: #CBD5E1;
+  font-size: 0.8125rem;
+}
+
+.scanner-advanced summary {
+  cursor: pointer;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+}
+
+.scanner-advanced .mode-toggle-group { margin: 6px 0; }
+
+.scanner-face-ask {
+  margin: 0 16px 10px;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid var(--c-orange);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #F8FAFC;
+  z-index: 20;
+}
+
+.face-ask-title {
+  font-weight: 800;
+  font-size: 0.95rem;
+}
+
+.face-ask-title span {
+  font-weight: 500;
+  font-size: 0.75rem;
+  color: #94A3B8;
+  margin-left: 4px;
+}
+
+.face-ask-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.face-ask-custom-row {
+  display: flex;
+  gap: 6px;
+}
+
+.face-ask-custom-row .spend-input { flex: 1; min-width: 0; }
+
+.face-ask-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.face-ask-foot .settings-check { margin: 0; font-size: 0.8125rem; }
+
+.album-face-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+/* 窄螢幕 (含 1.3 倍字級)：補記金額按鈕盡量擠在同一排，提示條不要太高 */
+@media (max-width: 360px) {
+  .usage-prompt { padding: 6px 8px; gap: 4px; }
+  .usage-chip { padding: 4px 8px; min-height: 36px; font-size: 0.8125rem; }
+  .usage-chip-amount { min-width: 0; padding: 4px 2px; }
+  .wallet-card { padding: 10px; }
+}

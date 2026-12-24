@@ -61,6 +61,65 @@ class CardScanner {
     this.pairTimeoutMs = 8000;
     this.isCardProcessing = false;
     this._onScanCallback = null;
+
+    // 條碼裡沒有面額：讀到新卡後才問；使用者勾「接下來都一樣」才沿用
+    this.batchFace = null; // { value: number | 'item', itemName }
+    this._faceResolver = null;
+  }
+
+  clearBatchFaceValue() {
+    this.batchFace = null;
+  }
+
+  // 介面回答面額 (null = 不存這張)
+  provideFaceValue(value, { remember = false, itemName = '' } = {}) {
+    const resolver = this._faceResolver;
+    this._faceResolver = null;
+    if (value !== null && value !== undefined && remember) {
+      this.batchFace = { value, itemName };
+    }
+    if (resolver) resolver(value === undefined ? null : value === null ? null : { value, itemName });
+  }
+
+  waitForFaceValue(info, onScanSuccess) {
+    if (this.batchFace) return Promise.resolve({ ...this.batchFace });
+    return new Promise((resolve) => {
+      this._faceResolver = resolve;
+      if (onScanSuccess) {
+        onScanSuccess({ status: 'need_face_value', ...info, batchCount: this.currentBatchCards.length });
+      } else {
+        resolve(null);
+      }
+    });
+  }
+
+  // 讀到的條碼不符合目前通路、但剛好符合另一個有設定規則的通路 ➔ 自動切換 (含單雙段)
+  maybeAutoSwitchBrand(rawValues, onScanSuccess) {
+    if (typeof detectBrandForCode !== 'function') return false;
+    const storage = window.cardStorage;
+    const current = this.getBrand();
+    const values = (rawValues || []).filter(Boolean);
+    const fitsCurrent = values.some(v => {
+      const code = storage.normalizeCode(current, v);
+      return storage.matchesCode1(current, code) || (this.scanMode === 'dual' && storage.matchesCode2(current, code));
+    });
+    if (fitsCurrent || values.length === 0) return false;
+    for (const v of values) {
+      const brandId = detectBrandForCode(storage, v);
+      if (brandId && brandId !== current.id) {
+        const brand = this.setBrand(brandId);
+        if (onScanSuccess) {
+          onScanSuccess({
+            status: 'brand_switched',
+            brandId,
+            batchCount: this.currentBatchCards.length,
+            message: `🔀 自動切換為「${brand.label}」${brand.mode === 'dual' ? '雙段' : '單段'}`
+          });
+        }
+        return true;
+      }
+    }
+    return false;
   }
 
   initAudio() {
@@ -416,6 +475,7 @@ class CardScanner {
     if (this.isCardProcessing || this.awaitingPairConfirm) return;
     if (!Array.isArray(detectedBarcodes) || detectedBarcodes.length === 0) return;
 
+    this.maybeAutoSwitchBrand(detectedBarcodes.map(b => b && b.rawValue), onScanSuccess);
     const brand = this.getBrand();
 
     if (this.scanMode === 'single') {
@@ -485,6 +545,9 @@ class CardScanner {
   async handleIncomingBarcode(rawCode, decodedResult, onScanSuccess) {
     if (this.isCardProcessing || this.awaitingPairConfirm) return;
 
+    if (!this.collectedCode1 && !this.collectedCode2) {
+      this.maybeAutoSwitchBrand([rawCode], onScanSuccess);
+    }
     const brand = this.getBrand();
     const code = window.cardStorage.normalizeCode(brand, rawCode);
     if (!code) return;
@@ -664,6 +727,23 @@ class CardScanner {
     const snapshotPhoto = this.captureVideoSnapshot();
     this.playBeep('success');
     this.triggerVibrate('success');
+
+    // 讀不到面額 ➔ 這時才問 (之前選「接下來都一樣」就直接用)
+    const face = await this.waitForFaceValue({ code1: code1 || primaryCode, code2: code2 || '' }, onScanSuccess);
+    if (!face) {
+      // 不存這張：多給 3 秒冷卻，避免同一張卡還在鏡頭前立刻又問
+      this.recentScans.set(primaryCode, Date.now() + 3000);
+      this.resetBuffer();
+      if (onScanSuccess) {
+        onScanSuccess({ status: 'face_cancelled', code: primaryCode, batchCount: this.currentBatchCards.length });
+      }
+      return;
+    }
+    if (face.value === 'item') {
+      this.setPresetItem(face.itemName || '商品兌換券');
+    } else {
+      this.setFaceValue(face.value);
+    }
 
     try {
       const isItem = this.presetType === 'item';

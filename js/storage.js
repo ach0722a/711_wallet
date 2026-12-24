@@ -14,7 +14,7 @@ const SETTINGS_KEY = '711_settings_v1';
 const DELETED_KEY = '711_deleted_ids_v1';
 const SCHEMA_VERSION_KEY = '711_schema_version';
 const MIGRATION_BACKUP_KEY = '711_migration_backup_v1';
-const CURRENT_SCHEMA_VERSION = 2;
+const CURRENT_SCHEMA_VERSION = 3;
 
 const DB_NAME = '711CardWalletDB';
 const DB_VERSION = 2;
@@ -148,6 +148,190 @@ function isDepletedCard(card) {
   return false;
 }
 
+// ===== 使用紀錄 (可能用過 / 事後補記) =====
+// 每筆：{ id, at, status, amount?, answeredAt? }
+//   pending  = 條碼在結帳畫面停留夠久，還沒問
+//   paid     = 已補記金額並扣款
+//   none     = 沒刷 (不影響餘額)
+//   unknown  = 不記得 / 跨裝置合併時無法確認是否已扣
+//   skipped  = 使用者略過不回答
+//   settled  = 使用者直接改成正確餘額後，之前沒記的都算結清
+const USAGE_STATUSES = ['pending', 'paid', 'none', 'unknown', 'skipped', 'settled'];
+const UNRECORDED_STATUSES = ['pending', 'unknown', 'skipped'];
+const USAGE_DEDUP_MS = 10 * 60 * 1000;
+const DEFAULT_QUICK_AMOUNTS = [35, 50, 100, 150];
+const MAX_USAGE_EVENTS = 300;
+
+function isValidIso(value) {
+  return typeof value === 'string' && value !== '' && !Number.isNaN(Date.parse(value));
+}
+
+function generateUsageId() {
+  return 'use_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+}
+
+// 清理使用紀錄陣列 (匯入或雲端資料可能不完整，不合法的直接丟掉，不影響餘額)
+function sanitizeUsageList(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const raw of list) {
+    if (!raw || typeof raw !== 'object') continue;
+    const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+    if (!id || seen.has(id) || !isValidIso(raw.at)) continue;
+    const status = USAGE_STATUSES.includes(raw.status) ? raw.status : 'unknown';
+    const ev = { id, at: raw.at, status };
+    const amt = parseFiniteNumber(raw.amount);
+    if (status === 'paid' && amt !== null && amt > 0) ev.amount = roundMoney(amt);
+    if (isValidIso(raw.answeredAt)) ev.answeredAt = raw.answeredAt;
+    if (raw.merged === true) ev.merged = true;
+    seen.add(id);
+    out.push(ev);
+  }
+  out.sort((a, b) => a.at.localeCompare(b.at));
+  return out.slice(-MAX_USAGE_EVENTS);
+}
+
+// 卡片加入日期：有 addedAt 欄位就用它 (空字串 = 真的不知道)；舊卡沒有這個欄位時用原本的 createdAt
+function getCardAddedAt(card) {
+  if (!card || typeof card !== 'object') return '';
+  if (Object.prototype.hasOwnProperty.call(card, 'addedAt')) {
+    return isValidIso(card.addedAt) ? card.addedAt : '';
+  }
+  return isValidIso(card.createdAt) ? card.createdAt : '';
+}
+
+// 上次使用時間：使用紀錄 (沒刷除外) 與不屬於使用紀錄的扣款，取最新
+function getCardLastUsedAt(card) {
+  if (!card || typeof card !== 'object') return '';
+  let latest = '';
+  for (const ev of (Array.isArray(card.usage) ? card.usage : [])) {
+    if (ev && ev.status !== 'none' && isValidIso(ev.at) && ev.at > latest) latest = ev.at;
+  }
+  for (const h of (Array.isArray(card.history) ? card.history : [])) {
+    if (h && h.type === 'deduct' && !h.usageId && isValidIso(h.date) && h.date > latest) latest = h.date;
+  }
+  return latest;
+}
+
+// 有記錄可能用過、但金額沒記的次數 (直接改餘額之後的才算)
+function countUnrecordedUses(card) {
+  if (!card || !Array.isArray(card.usage)) return 0;
+  const verifiedAt = isValidIso(card.balanceVerifiedAt) ? card.balanceVerifiedAt : '';
+  return card.usage.filter(ev => ev && UNRECORDED_STATUSES.includes(ev.status) && (!verifiedAt || ev.at > verifiedAt)).length;
+}
+
+// 餘額顯示資訊：全部有記 ➔ exact；有沒記的 ➔ 最多剩
+function getBalanceInfo(card) {
+  const balance = roundMoney(Math.max(0, Number(card && card.balance) || 0));
+  const unrecorded = countUnrecordedUses(card);
+  return { balance, unrecorded, exact: unrecorded === 0 };
+}
+
+function formatMoney(num) {
+  const n = roundMoney(num);
+  return '$' + n.toLocaleString('en-US');
+}
+
+function getBalanceLabel(card) {
+  const info = getBalanceInfo(card);
+  return info.exact
+    ? `剩 ${formatMoney(info.balance)}`
+    : `最多剩 ${formatMoney(info.balance)}・有 ${info.unrecorded} 次沒記`;
+}
+
+// 開封過：有任何使用紀錄 / 扣款，或餘額已少於面額
+function isCardOpened(card) {
+  if (!card || card.cardType === 'item') return false;
+  if (getCardLastUsedAt(card)) return true;
+  const face = parseFiniteNumber(card.faceValue);
+  const bal = parseFiniteNumber(card.balance);
+  return face !== null && bal !== null && bal < face;
+}
+
+function isCardUsable(card) {
+  if (!card || typeof card !== 'object') return false;
+  if (card.cardType === 'item') return card.isRedeemed !== true;
+  if (isDepletedCard(card)) return false;
+  return card.status !== 'depleted';
+}
+
+// 結帳畫面的卡片順序：開封過的 (最近用的在前) ➔ 未開封 (最早加入的在前) ➔ 商品券
+function orderWalletCards(cards) {
+  const usable = (Array.isArray(cards) ? cards : []).filter(isCardUsable);
+  const addedKey = (c) => getCardAddedAt(c) || c.createdAt || '9999';
+  const opened = usable.filter(c => c.cardType !== 'item' && isCardOpened(c))
+    .sort((a, b) => getCardLastUsedAt(b).localeCompare(getCardLastUsedAt(a)) || addedKey(a).localeCompare(addedKey(b)));
+  const fresh = usable.filter(c => c.cardType !== 'item' && !isCardOpened(c))
+    .sort((a, b) => addedKey(a).localeCompare(addedKey(b)));
+  const items = usable.filter(c => c.cardType === 'item')
+    .sort((a, b) => addedKey(a).localeCompare(addedKey(b)));
+  return [...opened, ...fresh, ...items];
+}
+
+// 最常用的 4 個金額 (至少出現 2 次才算常用，不足時用預設值補滿)
+function computeQuickAmounts(cards, size = 4) {
+  const counts = new Map();
+  for (const c of (Array.isArray(cards) ? cards : [])) {
+    for (const h of (Array.isArray(c && c.history) ? c.history : [])) {
+      if (!h || h.type !== 'deduct') continue;
+      const amt = parseFiniteNumber(h.spent !== undefined ? h.spent : h.amount);
+      if (amt === null || amt <= 0) continue;
+      const key = roundMoney(amt);
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+  }
+  const frequent = [...counts.entries()]
+    .filter(([, n]) => n >= 2)
+    .sort((a, b) => b[1] - a[1] || a[0] - b[0])
+    .slice(0, size)
+    .map(([amt]) => amt);
+  const result = [...frequent];
+  for (const d of DEFAULT_QUICK_AMOUNTS) {
+    if (result.length >= size) break;
+    if (!result.includes(d)) result.push(d);
+  }
+  return result.sort((a, b) => a - b);
+}
+
+// 合併同一張卡兩個版本的使用紀錄 (winner 的餘額為準)：
+// 只在 loser 才有的紀錄補進來；若 loser 那邊已扣款，winner 的餘額沒有這筆，改標「不記得」讓餘額顯示「最多剩」，絕不重複扣款
+function mergeUsageInto(winner, loser) {
+  if (!winner || !loser) return { card: winner, changed: false };
+  const loserUsage = Array.isArray(loser.usage) ? loser.usage : [];
+  if (loserUsage.length === 0) return { card: winner, changed: false };
+  const winUsage = Array.isArray(winner.usage) ? winner.usage : [];
+  const known = new Set(winUsage.map(ev => ev && ev.id));
+  const additions = [];
+  for (const ev of loserUsage) {
+    if (!ev || !ev.id || known.has(ev.id) || !isValidIso(ev.at)) continue;
+    if (ev.status === 'none' || ev.status === 'settled') {
+      additions.push({ ...ev });
+    } else if (ev.status === 'pending') {
+      additions.push({ id: ev.id, at: ev.at, status: 'pending' });
+    } else {
+      additions.push({ id: ev.id, at: ev.at, status: 'unknown', merged: true });
+    }
+  }
+  if (additions.length === 0) return { card: winner, changed: false };
+  return {
+    card: { ...winner, usage: sanitizeUsageList([...winUsage, ...additions]) },
+    changed: true
+  };
+}
+
+// 依條碼內容自動判斷通路：只看有設定第一段規則的通路，剛好一個符合才回傳 (判斷不了回傳 null)
+function detectBrandForCode(storage, rawCode) {
+  if (!storage || typeof storage.getBrands !== 'function') return null;
+  const matches = [];
+  for (const brand of storage.getBrands()) {
+    if (!brand || !brand.code1Pattern) continue;
+    const code = storage.normalizeCode(brand, rawCode);
+    if (code && storage.matchesCode1(brand, code)) matches.push(brand.id);
+  }
+  return matches.length === 1 ? matches[0] : null;
+}
+
 // 產生唯一卡片 ID
 function generateCardId() {
   return 'card_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
@@ -196,6 +380,11 @@ function normalizeCardRecord(raw, defaultBrand = DEFAULT_BRAND) {
     note: String(raw.note || ''),
     createdAt: raw.createdAt || now,
     updatedAt: raw.updatedAt || raw.createdAt || now,
+    // 加入日期：舊卡沿用原本的建立時間；真的沒有就留空 (畫面不顯示，不編造)
+    addedAt: Object.prototype.hasOwnProperty.call(raw, 'addedAt')
+      ? (isValidIso(raw.addedAt) ? raw.addedAt : '')
+      : (isValidIso(raw.createdAt) ? raw.createdAt : ''),
+    usage: sanitizeUsageList(raw.usage),
     history: Array.isArray(raw.history) ? raw.history : []
   };
 }
@@ -228,18 +417,28 @@ function mergeCardLists(listA = [], listB = [], deletedIds = {}) {
     const delAt = (deletedIds && deletedIds[id]) || '';
 
     let winner;
+    let usageMerged = false;
     if (a && b) {
       const aAt = a.updatedAt || '';
       const bAt = b.updatedAt || '';
       const aHist = Array.isArray(a.history) ? a.history.length : 0;
       const bHist = Array.isArray(b.history) ? b.history.length : 0;
       // 時間較新者勝出；相同時優先保留異動紀錄較多者，並保留完整照片
+      let loser;
       if (bAt > aAt || (bAt === aAt && bHist > aHist)) {
         winner = { ...b };
+        loser = a;
         if (!winner.photoUrl && a.photoUrl) winner.photoUrl = a.photoUrl;
       } else {
         winner = { ...a };
+        loser = b;
         if (!winner.photoUrl && b.photoUrl) winner.photoUrl = b.photoUrl;
+      }
+      // 兩邊各自記到的「可能用過」不能因為整張卡取新而遺失
+      const mergedUsage = mergeUsageInto(winner, loser);
+      if (mergedUsage.changed) {
+        winner = mergedUsage.card;
+        usageMerged = true;
       }
     } else {
       winner = { ...(a || b) };
@@ -249,6 +448,8 @@ function mergeCardLists(listA = [], listB = [], deletedIds = {}) {
     if (delAt && delAt > winAt) {
       continue;
     }
+    // 補進對方的使用紀錄後要比兩邊都新，其他分頁 / 雲端才會採用合併後的版本 (刪除判斷已在前面用原時間做完)
+    if (usageMerged) winner.updatedAt = nextTimestamp(winAt);
     merged.push(winner);
   }
 
@@ -515,7 +716,7 @@ class CardStorage {
 
     // 1. 轉換前先保存完整原始備份快照
     const snapshot = {
-      key: 'pre_v2_migration',
+      key: `pre_v${CURRENT_SCHEMA_VERSION}_migration`,
       fromVersion: currentVer,
       toVersion: CURRENT_SCHEMA_VERSION,
       backedUpAt: new Date().toISOString(),
@@ -918,6 +1119,8 @@ class CardStorage {
       note: data.note || '',
       createdAt: now,
       updatedAt: now,
+      addedAt: now,
+      usage: [],
       history: [
         {
           date: now,
@@ -998,6 +1201,8 @@ class CardStorage {
         note: '批次匯入',
         createdAt: now,
         updatedAt: now,
+        addedAt: now,
+        usage: [],
         history: [
           {
             date: now,
@@ -1124,6 +1329,191 @@ class CardStorage {
       historyType: 'deduct',
       historyNote: note || defaultNote
     });
+  }
+
+  // ===== 使用紀錄：自動記「可能用過」與事後補記 =====
+
+  // 條碼在結帳畫面停留夠久時呼叫；同一張卡 10 分鐘內只記一次，不扣款
+  async recordPossibleUse(id, atIso = new Date().toISOString()) {
+    const index = this.cards.findIndex(c => c.id === id);
+    if (index === -1) return null;
+    const card = this.cards[index];
+    if (card.cardType === 'item' || !isCardUsable(card)) return null;
+    const atMs = Date.parse(atIso);
+    if (!Number.isFinite(atMs)) return null;
+    const usage = sanitizeUsageList(card.usage);
+    const recent = usage.some(ev => Math.abs(Date.parse(ev.at) - atMs) < USAGE_DEDUP_MS);
+    if (recent) return null;
+    const event = { id: generateUsageId(), at: new Date(atMs).toISOString(), status: 'pending' };
+    this.cards[index] = {
+      ...card,
+      usage: sanitizeUsageList([...usage, event]),
+      updatedAt: nextTimestamp(card.updatedAt)
+    };
+    await this.persist();
+    return event;
+  }
+
+  // 還沒回答的使用紀錄 (只列 beforeIso 之前的，這次打開才記的留到下次再問)，舊的先問
+  getPendingUses(beforeIso = '') {
+    const list = [];
+    for (const card of this.cards) {
+      if (!card || card.cardType === 'item' || !Array.isArray(card.usage)) continue;
+      const verifiedAt = isValidIso(card.balanceVerifiedAt) ? card.balanceVerifiedAt : '';
+      for (const ev of card.usage) {
+        if (!ev || ev.status !== 'pending') continue;
+        if (beforeIso && ev.at >= beforeIso) continue;
+        if (verifiedAt && ev.at <= verifiedAt) continue;
+        list.push({ cardId: card.id, event: { ...ev } });
+      }
+    }
+    list.sort((a, b) => a.event.at.localeCompare(b.event.at));
+    return list;
+  }
+
+  getQuickAmounts() {
+    return computeQuickAmounts(this.cards);
+  }
+
+  // 回答一筆使用紀錄：answer = { type: 'paid', amount } | { type: 'none' | 'unknown' | 'skipped' }
+  async answerUsage(id, usageId, answer = {}) {
+    const index = this.cards.findIndex(c => c.id === id);
+    if (index === -1) throw new Error('找不到該卡片');
+    const card = this.cards[index];
+    const usage = sanitizeUsageList(card.usage);
+    const evIndex = usage.findIndex(ev => ev.id === usageId);
+    if (evIndex === -1) throw new Error('找不到這筆使用紀錄');
+    const ev = usage[evIndex];
+    if (ev.status === 'paid') throw new Error('這筆已經記過了');
+
+    const now = nextTimestamp(card.updatedAt);
+    const type = answer && answer.type;
+    const history = [...(card.history || [])];
+    let balance = roundMoney(card.balance);
+    let deducted = 0;
+
+    if (type === 'paid') {
+      const spend = parseFiniteNumber(answer.amount);
+      if (spend === null || spend <= 0) throw new Error('金額必須大於 0');
+      if (balance <= 0) throw new Error('此卡餘額已為 $0');
+      const newBalance = Math.max(0, roundMoney(balance - spend));
+      deducted = roundMoney(balance - newBalance);
+      const d = new Date(ev.at);
+      const when = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      history.unshift({
+        date: now,
+        type: 'deduct',
+        amount: deducted,
+        spent: roundMoney(spend),
+        balanceAfter: newBalance,
+        usageId: ev.id,
+        note: spend > balance
+          ? `補記 ${when} 消費 $${roundMoney(spend)} (只扣到 $${deducted}，餘額歸零)`
+          : `補記 ${when} 消費 $${deducted}`
+      });
+      balance = newBalance;
+      usage[evIndex] = { id: ev.id, at: ev.at, status: 'paid', amount: deducted, answeredAt: now };
+    } else if (type === 'none' || type === 'unknown' || type === 'skipped') {
+      usage[evIndex] = { id: ev.id, at: ev.at, status: type, answeredAt: now };
+    } else {
+      throw new Error('不明的回答');
+    }
+
+    this.cards[index] = {
+      ...card,
+      balance,
+      status: balance <= 0 ? 'depleted' : 'active',
+      usage,
+      history,
+      updatedAt: now
+    };
+    await this.persist();
+    return { card: this.getCard(id), deducted, previousStatus: ev.status };
+  }
+
+  // 復原剛剛的回答：退回扣款、紀錄回到「還沒問」
+  async undoUsageAnswer(id, usageId, previousStatus = 'pending') {
+    const index = this.cards.findIndex(c => c.id === id);
+    if (index === -1) return null;
+    const card = this.cards[index];
+    const usage = sanitizeUsageList(card.usage);
+    const evIndex = usage.findIndex(ev => ev.id === usageId);
+    if (evIndex === -1) return null;
+    const ev = usage[evIndex];
+    let balance = roundMoney(card.balance);
+    let history = [...(card.history || [])];
+    if (ev.status === 'paid') {
+      const entry = history.find(h => h && h.usageId === usageId && h.type === 'deduct');
+      const refund = roundMoney(entry ? entry.amount : (ev.amount || 0));
+      balance = roundMoney(balance + refund);
+      history = history.filter(h => !(h && h.usageId === usageId && h.type === 'deduct'));
+    }
+    usage[evIndex] = { id: ev.id, at: ev.at, status: USAGE_STATUSES.includes(previousStatus) && previousStatus !== 'paid' ? previousStatus : 'pending' };
+    this.cards[index] = {
+      ...card,
+      balance,
+      status: balance <= 0 ? 'depleted' : 'active',
+      usage,
+      history,
+      updatedAt: nextTimestamp(card.updatedAt)
+    };
+    await this.persist();
+    return this.getCard(id);
+  }
+
+  // 全部略過：把 beforeIso 之前還沒問的都標成「略過」(餘額會顯示最多剩)
+  async skipAllPendingUses(beforeIso = '') {
+    const pending = this.getPendingUses(beforeIso);
+    if (pending.length === 0) return 0;
+    const byCard = new Map();
+    for (const p of pending) {
+      if (!byCard.has(p.cardId)) byCard.set(p.cardId, new Set());
+      byCard.get(p.cardId).add(p.event.id);
+    }
+    for (const [cardId, ids] of byCard) {
+      const index = this.cards.findIndex(c => c.id === cardId);
+      if (index === -1) continue;
+      const card = this.cards[index];
+      const now = nextTimestamp(card.updatedAt);
+      this.cards[index] = {
+        ...card,
+        usage: sanitizeUsageList(card.usage).map(ev => ids.has(ev.id) ? { id: ev.id, at: ev.at, status: 'skipped', answeredAt: now } : ev),
+        updatedAt: now
+      };
+    }
+    await this.persist();
+    return pending.length;
+  }
+
+  // 直接改成正確餘額：之前沒記的次數全部歸零
+  async setVerifiedBalance(id, value) {
+    const index = this.cards.findIndex(c => c.id === id);
+    if (index === -1) return null;
+    const parsed = parseFiniteNumber(value);
+    if (parsed === null || parsed < 0) throw new Error('餘額必須大於或等於 0');
+    const card = this.cards[index];
+    const now = nextTimestamp(card.updatedAt);
+    const newBal = Math.max(0, roundMoney(parsed));
+    const prevBal = roundMoney(card.balance);
+    const history = [...(card.history || [])];
+    history.unshift({
+      date: now,
+      type: 'edit',
+      amount: Math.abs(roundMoney(newBal - prevBal)),
+      balanceAfter: newBal,
+      note: `核對餘額為 $${newBal}`
+    });
+    this.cards[index] = {
+      ...card,
+      balance: newBal,
+      status: card.cardType === 'item' ? card.status : (newBal <= 0 ? 'depleted' : 'active'),
+      balanceVerifiedAt: now,
+      usage: sanitizeUsageList(card.usage).map(ev => UNRECORDED_STATUSES.includes(ev.status) ? { ...ev, status: 'settled', answeredAt: now } : ev),
+      history,
+      updatedAt: now
+    };
+    await this.persist();
+    return this.getCard(id);
   }
 
   async deleteCard(id) {
@@ -1413,7 +1803,8 @@ class CardStorage {
       const faceValue = isItem ? 0 : Math.max(0, roundMoney(parseFiniteNumber(cols[4]) ?? defaultFaceVal));
       const balance = isItem ? 0 : Math.max(0, roundMoney(parseFiniteNumber(cols[5]) ?? faceValue));
       const note = restoreCSVFormula(String(cols[7] || '').trim());
-      const createdAt = String(cols[8] || '').trim() || now;
+      const csvCreatedAt = String(cols[8] || '').trim();
+      const createdAt = csvCreatedAt || now;
       const updatedAt = String(cols[9] || '').trim() || now;
       const brandLabel = restoreCSVFormula(String(cols[10] || '').trim());
       const matchedBrand = brands.find(b => b.label === brandLabel || b.id === brandLabel);
@@ -1434,6 +1825,7 @@ class CardStorage {
         note,
         createdAt,
         updatedAt,
+        addedAt: isValidIso(csvCreatedAt) ? csvCreatedAt : '',
         history: [{
           date: now,
           type: 'create',
@@ -1480,6 +1872,20 @@ if (typeof module !== 'undefined' && module.exports) {
     isDepletedCard,
     normalizeCardRecord,
     mergeCardLists,
-    parseCSV
+    parseCSV,
+    CURRENT_SCHEMA_VERSION,
+    detectBrandForCode,
+    sanitizeUsageList,
+    mergeUsageInto,
+    getCardAddedAt,
+    getCardLastUsedAt,
+    countUnrecordedUses,
+    getBalanceInfo,
+    getBalanceLabel,
+    isCardOpened,
+    orderWalletCards,
+    computeQuickAmounts,
+    DEFAULT_QUICK_AMOUNTS,
+    USAGE_DEDUP_MS
   };
 }

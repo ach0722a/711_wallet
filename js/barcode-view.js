@@ -226,7 +226,22 @@ class BarcodePresenter {
       if (faceEl) faceEl.textContent = card.faceValue;
     }
 
+    const unrecordedEl = document.getElementById('modal-card-unrecorded');
+    if (unrecordedEl) {
+      const missing = (!isItem && typeof countUnrecordedUses === 'function') ? countUnrecordedUses(card) : 0;
+      unrecordedEl.hidden = missing === 0;
+      unrecordedEl.textContent = missing > 0 ? `最多剩・有 ${missing} 次沒記（按「改餘額」填正確數字就會歸零）` : '';
+    }
+
+    const datesEl = document.getElementById('modal-card-dates');
+    if (datesEl) {
+      const text = typeof walletDatesText === 'function' ? walletDatesText(card) : '';
+      datesEl.textContent = text;
+      datesEl.hidden = !text;
+    }
+
     this.renderPresenterContent();
+    this.renderUsageList(card);
     this.renderHistoryList(card.history || []);
 
     const spendInput = document.getElementById('quick-spend-input');
@@ -574,6 +589,47 @@ class BarcodePresenter {
     }).join('');
   }
 
+  // 使用紀錄：結帳畫面自動記下的「可能用過」與補記結果 (新的在上)
+  renderUsageList(card) {
+    const section = document.getElementById('modal-usage-section');
+    const container = document.getElementById('modal-usage-list');
+    if (!container) return;
+    const usage = Array.isArray(card && card.usage) ? [...card.usage].reverse() : [];
+    if (section) section.style.display = (card && card.cardType === 'item') ? 'none' : '';
+    if (usage.length === 0) {
+      container.innerHTML = '<div class="empty-history">還沒有使用紀錄（結帳畫面出示條碼約 5 秒會自動記下）</div>';
+      return;
+    }
+    const labels = {
+      pending: ['可能用過・還沒記金額', 'icon-edit'],
+      paid: ['已記', 'icon-deduct'],
+      none: ['沒刷', 'icon-edit'],
+      unknown: ['不記得金額', 'icon-edit'],
+      skipped: ['略過沒記', 'icon-edit'],
+      settled: ['已用核對餘額結清', 'icon-edit']
+    };
+    container.innerHTML = usage.slice(0, 30).map(ev => {
+      const d = new Date(ev.at);
+      const timeStr = Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      const [label, icon] = labels[ev.status] || labels.unknown;
+      const note = ev.merged ? `${label}（另一台裝置記的）` : label;
+      return `
+        <div class="history-item">
+          <div class="history-left">
+            <span class="history-icon ${icon}">${ev.status === 'paid' ? '🛒' : '🕒'}</span>
+            <div>
+              <div class="history-note">${escapeHtmlSafe(note)}</div>
+              <div class="history-time">${escapeHtmlSafe(timeStr)}</div>
+            </div>
+          </div>
+          <div class="history-right">
+            ${ev.status === 'paid' ? `<div class="history-amount amount-minus">-$${escapeHtmlSafe(ev.amount ?? 0)}</div>` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
   async executeDeduct(amount, customNote = '') {
     if (!this.currentCard) return;
 
@@ -614,11 +670,8 @@ class BarcodePresenter {
       return;
     }
 
-    const updated = await window.cardStorage.updateCard(this.currentCard.id, {
-      balance: val,
-      historyType: 'edit',
-      historyNote: `手動更新餘額為 $${val}`
-    });
+    // 直接改成正確數字：之前沒記的次數一併歸零
+    const updated = await window.cardStorage.setVerifiedBalance(this.currentCard.id, val);
 
     this.currentCard = updated;
     this.openModal(updated.id);

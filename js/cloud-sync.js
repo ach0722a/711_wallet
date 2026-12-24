@@ -194,6 +194,17 @@ class CloudSync {
     return data;
   }
 
+  // 合併兩邊的使用紀錄 (規則在 storage.js 的 mergeUsageInto)
+  mergeUsage(winner, other) {
+    if (typeof mergeUsageInto === 'function') return mergeUsageInto(winner, other);
+    return { card: winner, changed: false };
+  }
+
+  bumpTime(prevIso) {
+    if (typeof nextTimestamp === 'function') return nextTimestamp(prevIso);
+    return new Date().toISOString();
+  }
+
   async writeDocs(writes) {
     for (let i = 0; i < writes.length; i += FIRESTORE_BATCH_LIMIT) {
       const batch = this.fb.writeBatch(this.db);
@@ -301,19 +312,32 @@ class CloudSync {
         const remoteAt = remoteDoc ? (remoteDoc.updatedAt || '') : '';
 
         if (localVersion && (!remoteDoc || localVersion.at > remoteAt)) {
-          // 本機較新 ➔ 上傳
+          // 本機較新 ➔ 上傳 (另一台裝置記到的「可能用過」一併保留，不重複扣款)
+          let localOut = localVersion.card;
+          if (localOut && remoteDoc && !remoteDoc.deleted) {
+            const res = this.mergeUsage(localOut, remoteDoc);
+            if (res.changed) localOut = { ...res.card, updatedAt: this.bumpTime(localOut.updatedAt) };
+          }
           const data = localVersion.deleted
             ? { id, deleted: true, updatedAt: localVersion.at }
-            : this.toCloudCard(localVersion.card);
+            : this.toCloudCard(localOut);
           writes.push({ ref: this.cardRef(id), data });
-          if (localVersion.card) merged.push(localVersion.card);
+          if (localOut) merged.push(localOut);
         } else if (remoteDoc && !remoteDoc.deleted) {
           // 雲端較新或相同 ➔ 採用雲端，但保留只存在本機的照片
-          const card = { ...remoteDoc };
+          let card = { ...remoteDoc };
           if (card.photoLocalOnly && localCard && localCard.photoUrl) {
             card.photoUrl = localCard.photoUrl;
           }
           delete card.photoLocalOnly;
+          if (localCard) {
+            // 本機記到、雲端還沒有的使用紀錄要補回去並重新上傳
+            const res = this.mergeUsage(card, localCard);
+            if (res.changed) {
+              card = { ...res.card, updatedAt: this.bumpTime(card.updatedAt) };
+              writes.push({ ref: this.cardRef(id), data: this.toCloudCard(card) });
+            }
+          }
           merged.push(card);
         }
         // 其他情況：雲端是刪除墓碑且較新 ➔ 本機也刪除

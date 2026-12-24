@@ -1,0 +1,507 @@
+/**
+ * 7-11 商品卡皮夾 - 結帳畫面 (wallet-view.js)
+ *
+ * 1. 打開就是大條碼：預設顯示正在用的那張 (開封過且未用完；沒有就選最早加入的)，雙段一起顯示，左右滑換卡。
+ * 2. 自動記使用：條碼在結帳畫面連續停留約 5 秒才算「可能用過」，同一張 10 分鐘內只記一次，當場不跳任何視窗、不扣款。
+ * 3. 事後補記：下次打開時在條碼上方出現一條不擋條碼的小提示，按一下就扣好並可復原。
+ * 4. 餘額老實標示：有沒記的次數就顯示「最多剩」，點餘額可直接改成正確數字。
+ */
+
+const WALLET_DWELL_MS = 5000;
+const WALLET_TICK_MS = 1000;
+// 離開 App 超過這個時間再回來，算「下次打開」(短暫拉下通知列不算，避免結帳中提示條插進來推動條碼)
+const WALLET_NEW_SESSION_AFTER_MS = 60 * 1000;
+
+function walletEsc(str) {
+  if (typeof window !== 'undefined' && window.app && typeof window.app.escapeHTML === 'function') {
+    return window.app.escapeHTML(str);
+  }
+  return String(str ?? '').replace(/[&<>'"]/g, t => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[t]));
+}
+
+function walletFormatMoney(num) {
+  const n = Math.round((Number(num) || 0) * 100) / 100;
+  return '$' + n.toLocaleString('en-US');
+}
+
+// 12/24 08:12
+function walletFormatMinute(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+// 今年只顯示月/日，其他年份加上年份
+function walletFormatDay(iso, { withYear = false } = {}) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return (withYear || !sameYear) ? `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}` : `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+// 加入日期與上次使用日期 (沒有就不顯示，不編造)
+function walletDatesText(card) {
+  const parts = [];
+  const added = typeof getCardAddedAt === 'function' ? getCardAddedAt(card) : '';
+  const used = typeof getCardLastUsedAt === 'function' ? getCardLastUsedAt(card) : '';
+  if (added) parts.push(`加入 ${walletFormatDay(added, { withYear: true })}`);
+  if (used) parts.push(`上次使用 ${walletFormatDay(used)}`);
+  else if (card && card.cardType !== 'item') parts.push('還沒用過');
+  return parts.join('・');
+}
+
+class WalletView {
+  constructor() {
+    this.order = [];
+    this.currentId = null;
+    this.renderedKey = '';
+    this.sessionStartedAt = new Date().toISOString();
+    this.hiddenAt = 0;
+    this.customOpen = false;
+    this.answering = false;
+    this.dwell = { cardId: null, startedAt: '', elapsed: 0, recorded: false };
+    this.tickTimer = null;
+    this.touchStart = null;
+  }
+
+  init() {
+    const stage = document.getElementById('wallet-stage');
+    const prev = document.getElementById('btn-wallet-prev');
+    const next = document.getElementById('btn-wallet-next');
+    if (prev) prev.addEventListener('click', () => this.step(-1));
+    if (next) next.addEventListener('click', () => this.step(1));
+
+    if (stage) {
+      stage.addEventListener('touchstart', (e) => {
+        const t = e.touches && e.touches[0];
+        if (t) this.touchStart = { x: t.clientX, y: t.clientY };
+      }, { passive: true });
+      stage.addEventListener('touchend', (e) => {
+        const t = e.changedTouches && e.changedTouches[0];
+        if (!t || !this.touchStart) return;
+        const dx = t.clientX - this.touchStart.x;
+        const dy = t.clientY - this.touchStart.y;
+        this.touchStart = null;
+        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+          this._suppressClick = true;
+          setTimeout(() => { this._suppressClick = false; }, 350);
+          this.step(dx < 0 ? 1 : -1);
+        }
+      }, { passive: true });
+      stage.addEventListener('click', (e) => {
+        if (this._suppressClick) return;
+        const actionEl = e.target.closest('[data-wallet-action]');
+        if (!actionEl) return;
+        const action = actionEl.dataset.walletAction;
+        if (action === 'edit-balance') this.promptBalance();
+        else if (action === 'fullscreen') this.openFullscreen();
+        else if (action === 'detail') this.openDetail();
+      });
+    }
+
+    const prompt = document.getElementById('usage-prompt');
+    if (prompt) {
+      prompt.addEventListener('click', (e) => this.handlePromptClick(e));
+      prompt.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && e.target && e.target.id === 'usage-custom-input') {
+          e.preventDefault();
+          this.submitCustomAmount();
+        }
+      });
+    }
+
+    const empty = document.getElementById('wallet-empty');
+    if (empty) {
+      empty.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-action]');
+        if (!btn || !window.app) return;
+        if (btn.dataset.action === 'wallet-scan') window.app.openScannerModal();
+        else if (btn.dataset.action === 'wallet-manual') window.app.openManualAddModal();
+        else if (btn.dataset.action === 'wallet-list') window.app.showListView();
+      });
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (!this.isPresenting()) return;
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'ArrowLeft') this.step(-1);
+      else if (e.key === 'ArrowRight') this.step(1);
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        this.hiddenAt = Date.now();
+        this.resetDwell();
+      } else if (this.hiddenAt && Date.now() - this.hiddenAt >= WALLET_NEW_SESSION_AFTER_MS) {
+        // 下次打開：之前記下的「可能用過」現在可以問了
+        this.sessionStartedAt = new Date().toISOString();
+        this.hiddenAt = 0;
+        this.render();
+      }
+    });
+
+    if (!this.tickTimer) {
+      this.tickTimer = setInterval(() => this.tick(), WALLET_TICK_MS);
+    }
+  }
+
+  isVisible() {
+    const view = document.getElementById('wallet-view');
+    return Boolean(view && !view.hidden);
+  }
+
+  // 條碼正在結帳畫面上：結帳畫面可見、App 在前景、沒有其他彈窗蓋住
+  isPresenting() {
+    if (!this.isVisible()) return false;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return false;
+    return !document.querySelector('.modal-overlay.active, .bottom-sheet-modal.active');
+  }
+
+  getCurrentCard() {
+    return this.currentId ? window.cardStorage.getCard(this.currentId) : null;
+  }
+
+  // ===== 繪製 =====
+
+  render() {
+    const storage = window.cardStorage;
+    const all = storage.getCards();
+    this.order = typeof orderWalletCards === 'function' ? orderWalletCards(all) : all;
+
+    if (!this.order.some(c => c.id === this.currentId)) {
+      this.currentId = this.order.length ? this.order[0].id : null;
+      this.renderedKey = '';
+    }
+
+    const empty = document.getElementById('wallet-empty');
+    const stage = document.getElementById('wallet-stage');
+    const nav = document.getElementById('wallet-nav');
+
+    if (this.order.length === 0) {
+      if (stage) stage.innerHTML = '';
+      if (nav) nav.hidden = true;
+      if (empty) {
+        empty.hidden = false;
+        const hasAny = all.length > 0;
+        const title = document.getElementById('wallet-empty-title');
+        const desc = document.getElementById('wallet-empty-desc');
+        const listBtn = document.getElementById('btn-wallet-empty-list');
+        if (title) title.textContent = hasAny ? '卡片都用完了，再加一張' : '還沒有卡片，先加第一張';
+        if (desc) desc.textContent = hasAny ? '用完的卡還在「全部卡片」裡，可以查紀錄或刪除' : '對準卡片背面的條碼，自動讀卡號與檢核碼';
+        if (listBtn) listBtn.hidden = !hasAny;
+      }
+      this.renderedKey = '';
+      this.renderPrompt();
+      return;
+    }
+
+    if (empty) empty.hidden = true;
+    this.renderCard();
+    this.renderNav();
+    this.renderPrompt();
+  }
+
+  renderCard() {
+    const stage = document.getElementById('wallet-stage');
+    const card = this.getCurrentCard();
+    if (!stage || !card) return;
+
+    const code1 = card.code1 || card.code || '';
+    const code2 = card.code2 || '';
+    const key = [card.id, code1, code2, card.format || ''].join('|');
+
+    // 同一張卡只更新文字，不重畫條碼 (結帳中重畫會讓店員掃到一半中斷)
+    if (key === this.renderedKey && stage.querySelector('.wallet-card')) {
+      this.updateMeta();
+      return;
+    }
+    this.renderedKey = key;
+
+    const brand = window.cardStorage.getCardBrand(card);
+    const isItem = card.cardType === 'item';
+    const presenter = window.barcodePresenter;
+    const fmtCode = (c) => presenter ? presenter.formatCardCode(c) : c;
+    const isQR = typeof normalizeBarcodeFormat === 'function' && normalizeBarcodeFormat(card.format) === 'QR';
+    const svgClass = isQR ? 'clean-svg clean-svg-qr wallet-svg' : 'clean-svg wallet-svg';
+
+    stage.innerHTML = `
+      <article class="wallet-card" data-card-id="${walletEsc(card.id)}">
+        <div class="wallet-card-head">
+          <span class="card-brand-badge" style="background: ${walletEsc(brand.color)};">${walletEsc(brand.label)}</span>
+          <span class="wallet-card-name">${walletEsc(card.name || '')}</span>
+        </div>
+        <div class="wallet-balance-slot">
+          ${isItem
+            ? `<div class="wallet-item-status">🎁 ${card.isRedeemed ? '已兌換' : '待兌換'}</div>`
+            : '<button type="button" class="wallet-balance" data-wallet-action="edit-balance" title="點一下改成正確餘額"></button>'}
+        </div>
+        <div class="wallet-dates" data-wallet-dates></div>
+        <div class="wallet-barcode-box clean-barcode-card" data-wallet-action="fullscreen" title="點一下全螢幕出示">
+          <div class="clean-barcode-row">
+            <svg id="wallet-svg-1" class="${svgClass}"></svg>
+            <div class="clean-digits">${walletEsc(fmtCode(code1))}</div>
+          </div>
+          ${code2 ? `
+          <div class="clean-barcode-sep wallet-sep"></div>
+          <div class="clean-barcode-row">
+            <svg id="wallet-svg-2" class="clean-svg wallet-svg"></svg>
+            <div class="clean-digits">${walletEsc(fmtCode(code2))}</div>
+          </div>` : ''}
+        </div>
+        <div class="wallet-card-actions">
+          <button type="button" class="btn-sheet-action btn-secondary-action" data-wallet-action="fullscreen">⛶ 全螢幕</button>
+          <button type="button" class="btn-sheet-action btn-secondary-action" data-wallet-action="detail">📋 詳情・紀錄</button>
+        </div>
+      </article>
+    `;
+
+    if (presenter) {
+      if (code2) {
+        presenter.renderBarcode('#wallet-svg-1', code1, card.format, 62);
+        presenter.renderBarcode('#wallet-svg-2', code2, 'CODE128', 54);
+      } else {
+        presenter.renderBarcode('#wallet-svg-1', code1, card.format, 80);
+      }
+      if (this.isVisible()) presenter.requestWakeLock();
+    }
+    this.updateMeta();
+    this.resetDwell();
+  }
+
+  // 只更新餘額與日期文字
+  updateMeta() {
+    const card = this.getCurrentCard();
+    const stage = document.getElementById('wallet-stage');
+    if (!card || !stage) return;
+    const balBtn = stage.querySelector('.wallet-balance');
+    if (balBtn) {
+      const info = getBalanceInfo(card);
+      balBtn.textContent = getBalanceLabel(card);
+      balBtn.classList.toggle('is-inexact', !info.exact);
+      balBtn.setAttribute('aria-label', `${getBalanceLabel(card)}，點一下改成正確餘額`);
+    }
+    const datesEl = stage.querySelector('[data-wallet-dates]');
+    if (datesEl) {
+      const text = walletDatesText(card);
+      datesEl.textContent = text;
+      datesEl.hidden = !text;
+    }
+  }
+
+  renderNav() {
+    const nav = document.getElementById('wallet-nav');
+    const dots = document.getElementById('wallet-dots');
+    if (!nav || !dots) return;
+    const total = this.order.length;
+    nav.hidden = total <= 1;
+    const idx = Math.max(0, this.order.findIndex(c => c.id === this.currentId));
+    if (total <= 7) {
+      dots.innerHTML = this.order.map((c, i) => `<span class="wallet-dot ${i === idx ? 'active' : ''}"></span>`).join('')
+        + `<span class="sr-only">第 ${idx + 1} 張，共 ${total} 張</span>`;
+    } else {
+      dots.textContent = `${idx + 1} / ${total}`;
+    }
+  }
+
+  step(delta) {
+    if (this.order.length <= 1) return;
+    const idx = this.order.findIndex(c => c.id === this.currentId);
+    const nextIdx = (Math.max(0, idx) + delta + this.order.length) % this.order.length;
+    this.currentId = this.order[nextIdx].id;
+    this.renderCard();
+    this.renderNav();
+  }
+
+  // ===== 自動記使用 =====
+
+  resetDwell() {
+    this.dwell = { cardId: null, startedAt: '', elapsed: 0, recorded: false };
+  }
+
+  tick() {
+    const card = this.getCurrentCard();
+    if (!card || card.cardType === 'item' || !this.isPresenting() || !this.renderedKey) {
+      if (!this.isFullscreenFromWallet()) this.resetDwell();
+      return;
+    }
+    if (this.dwell.cardId !== card.id) {
+      this.dwell = { cardId: card.id, startedAt: new Date().toISOString(), elapsed: 0, recorded: false };
+      return;
+    }
+    if (this.dwell.recorded) return;
+    this.dwell.elapsed += WALLET_TICK_MS;
+    if (this.dwell.elapsed >= WALLET_DWELL_MS) {
+      this.dwell.recorded = true;
+      // 只記時間、不扣款、不跳窗；畫面文字也先不動，避免結帳中條碼位置跳動 (下次換卡或打開時才更新)
+      window.cardStorage.recordPossibleUse(card.id, this.dwell.startedAt).catch(err => {
+        console.warn('[Wallet] 記錄使用失敗:', err);
+      });
+    }
+  }
+
+  isFullscreenFromWallet() {
+    const fs = document.getElementById('fullscreen-barcode-modal');
+    return Boolean(this._fullscreenFromWallet && fs && fs.classList.contains('active'));
+  }
+
+  // ===== 事後補記 =====
+
+  getPending() {
+    return window.cardStorage.getPendingUses(this.sessionStartedAt);
+  }
+
+  renderPrompt() {
+    const box = document.getElementById('usage-prompt');
+    if (!box) return;
+    const pending = this.getPending();
+    if (pending.length === 0) {
+      box.hidden = true;
+      box.innerHTML = '';
+      this.customOpen = false;
+      return;
+    }
+    const { cardId, event } = pending[0];
+    const card = window.cardStorage.getCard(cardId);
+    if (!card) {
+      box.hidden = true;
+      return;
+    }
+    const amounts = window.cardStorage.getQuickAmounts();
+    const showName = this.order.length > 1 || cardId !== this.currentId;
+    const more = pending.length - 1;
+
+    box.hidden = false;
+    box.dataset.cardId = cardId;
+    box.dataset.usageId = event.id;
+    box.innerHTML = `
+      <div class="usage-prompt-title">
+        <span><strong>${walletEsc(walletFormatMinute(event.at))}</strong> 這次花多少？</span>
+        ${showName ? `<span class="usage-prompt-card">${walletEsc(card.name || '')}</span>` : ''}
+      </div>
+      ${this.customOpen ? `
+        <div class="usage-prompt-row">
+          <input type="number" min="1" step="1" inputmode="numeric" class="usage-custom-input" id="usage-custom-input" placeholder="輸入金額" aria-label="這次花的金額">
+          <button type="button" class="usage-chip usage-chip-primary" data-usage="custom-ok">扣款</button>
+          <button type="button" class="usage-chip usage-chip-ghost" data-usage="custom-cancel">取消</button>
+        </div>
+      ` : `
+        <div class="usage-prompt-row">
+          ${amounts.map(a => `<button type="button" class="usage-chip usage-chip-amount" data-usage="amount" data-amount="${walletEsc(a)}">${walletEsc(walletFormatMoney(a))}</button>`).join('')}
+        </div>
+        <div class="usage-prompt-row">
+          <button type="button" class="usage-chip usage-chip-ghost" data-usage="custom">自己輸入</button>
+          <button type="button" class="usage-chip usage-chip-ghost" data-usage="none">沒刷</button>
+          <button type="button" class="usage-chip usage-chip-ghost" data-usage="unknown">不記得</button>
+          ${more > 0 ? `<button type="button" class="usage-skip-all" data-usage="skip-all">還有 ${more} 筆・全部略過</button>` : ''}
+        </div>
+      `}
+    `;
+    if (this.customOpen) {
+      const input = document.getElementById('usage-custom-input');
+      if (input) setTimeout(() => input.focus(), 30);
+    }
+  }
+
+  handlePromptClick(e) {
+    const btn = e.target.closest('[data-usage]');
+    if (!btn || this.answering) return;
+    const box = document.getElementById('usage-prompt');
+    const cardId = box.dataset.cardId;
+    const usageId = box.dataset.usageId;
+    const kind = btn.dataset.usage;
+
+    if (kind === 'amount') this.answer(cardId, usageId, { type: 'paid', amount: Number(btn.dataset.amount) });
+    else if (kind === 'custom') { this.customOpen = true; this.renderPrompt(); }
+    else if (kind === 'custom-cancel') { this.customOpen = false; this.renderPrompt(); }
+    else if (kind === 'custom-ok') this.submitCustomAmount();
+    else if (kind === 'none') this.answer(cardId, usageId, { type: 'none' });
+    else if (kind === 'unknown') this.answer(cardId, usageId, { type: 'unknown' });
+    else if (kind === 'skip-all') this.skipAll();
+  }
+
+  submitCustomAmount() {
+    const box = document.getElementById('usage-prompt');
+    const input = document.getElementById('usage-custom-input');
+    const val = input ? Number(String(input.value).trim()) : NaN;
+    if (!Number.isFinite(val) || val <= 0) {
+      window.app?.showToast('⚠️ 請輸入大於 0 的金額', 'warning');
+      return;
+    }
+    this.answer(box.dataset.cardId, box.dataset.usageId, { type: 'paid', amount: val });
+  }
+
+  async answer(cardId, usageId, answer) {
+    this.answering = true;
+    try {
+      const res = await window.cardStorage.answerUsage(cardId, usageId, answer);
+      this.customOpen = false;
+      const card = res.card;
+      let msg;
+      if (answer.type === 'paid') {
+        msg = res.deducted < answer.amount
+          ? `已扣 ${walletFormatMoney(res.deducted)}（餘額不夠 ${walletFormatMoney(answer.amount)}，已歸零）`
+          : `已扣 ${walletFormatMoney(res.deducted)}，${getBalanceLabel(card)}`;
+      } else if (answer.type === 'none') {
+        msg = '已記為沒刷，不扣款';
+      } else {
+        msg = `已記為不記得，${getBalanceLabel(card)}`;
+      }
+      window.app?.refreshUI();
+      window.app?.showActionToast('✅ ' + msg, '復原', async () => {
+        await window.cardStorage.undoUsageAnswer(cardId, usageId, res.previousStatus);
+        window.app?.refreshUI();
+        window.app?.showToast('↩️ 已復原', 'info');
+      });
+    } catch (err) {
+      window.app?.showToast('⚠️ ' + err.message, 'warning');
+    } finally {
+      this.answering = false;
+    }
+  }
+
+  async skipAll() {
+    const count = await window.cardStorage.skipAllPendingUses(this.sessionStartedAt);
+    this.customOpen = false;
+    window.app?.refreshUI();
+    if (count > 0) window.app?.showToast(`已略過 ${count} 筆，餘額會標示「最多剩」，可隨時點餘額改正確`, 'info');
+  }
+
+  // ===== 卡片動作 =====
+
+  async promptBalance() {
+    const card = this.getCurrentCard();
+    if (!card || card.cardType === 'item') return;
+    const input = prompt(`「${card.name}」現在實際剩多少？\n（改完後沒記的次數會歸零）`, card.balance);
+    if (input === null) return;
+    const trimmed = input.trim();
+    const val = Number(trimmed);
+    if (trimmed === '' || !Number.isFinite(val) || val < 0) {
+      window.app?.showToast('⚠️ 請輸入大於或等於 0 的數字', 'warning');
+      return;
+    }
+    try {
+      const updated = await window.cardStorage.setVerifiedBalance(card.id, val);
+      window.app?.refreshUI();
+      window.app?.showToast(`✅ 已改為 ${getBalanceLabel(updated)}`, 'success');
+    } catch (err) {
+      window.app?.showToast('⚠️ ' + err.message, 'warning');
+    }
+  }
+
+  openFullscreen() {
+    const card = this.getCurrentCard();
+    const presenter = window.barcodePresenter;
+    if (!card || !presenter) return;
+    presenter.currentCard = card;
+    this._fullscreenFromWallet = true;
+    presenter.openFullscreenBarcode();
+  }
+
+  openDetail() {
+    const card = this.getCurrentCard();
+    if (card && window.barcodePresenter) window.barcodePresenter.openModal(card.id);
+  }
+}
+
+window.walletView = new WalletView();
