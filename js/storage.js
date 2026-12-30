@@ -1479,8 +1479,10 @@ class CardStorage {
   }
 
   // 全部略過：把 beforeIso 之前還沒問的都標成「略過」(餘額會顯示最多剩)
-  async skipAllPendingUses(beforeIso = '') {
-    const pending = this.getPendingUses(beforeIso);
+  // 可選 cardId：傳入時只略過該張卡，不動其他卡
+  async skipAllPendingUses(beforeIso = '', cardId = null) {
+    let pending = this.getPendingUses(beforeIso);
+    if (cardId) pending = pending.filter(p => p.cardId === cardId);
     if (pending.length === 0) return 0;
     const byCard = new Map();
     for (const p of pending) {

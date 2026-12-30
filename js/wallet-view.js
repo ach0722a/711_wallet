@@ -181,6 +181,19 @@ class WalletView {
     if (!this.tickTimer) {
       this.tickTimer = setInterval(() => this.tick(), WALLET_TICK_MS);
     }
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      let resizeTimer = null;
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          if (this.isVisible() && this.currentId) {
+            this.renderedKey = '';
+            this.renderCard();
+          }
+        }, 120);
+      });
+    }
   }
 
   isVisible() {
@@ -300,10 +313,10 @@ class WalletView {
 
     if (presenter) {
       if (code2) {
-        presenter.renderBarcode('#wallet-svg-1', code1, card.format, 70);
-        presenter.renderBarcode('#wallet-svg-2', code2, 'CODE128', 62);
+        presenter.renderBarcode('#wallet-svg-1', code1, card.format, 70, { fitWidth: true, maxWidth: 472, boxSelector: '.wallet-barcode-box' });
+        presenter.renderBarcode('#wallet-svg-2', code2, 'CODE128', 64, { fitWidth: true, maxWidth: 472, boxSelector: '.wallet-barcode-box' });
       } else {
-        presenter.renderBarcode('#wallet-svg-1', code1, card.format, 80);
+        presenter.renderBarcode('#wallet-svg-1', code1, card.format, 82, { fitWidth: true, maxWidth: 472, boxSelector: '.wallet-barcode-box' });
       }
       if (this.isVisible()) presenter.requestWakeLock();
     }
@@ -400,10 +413,8 @@ class WalletView {
   // ===== 事後補記 (已移至詳情・紀錄中顯示，不在結帳畫面主動跳出) =====
 
   getPending(preferredCardId = null) {
-    if (preferredCardId) {
-      return window.cardStorage.getPendingUses().filter(p => p.cardId === preferredCardId);
-    }
-    return window.cardStorage.getPendingUses(this.sessionStartedAt);
+    const list = window.cardStorage.getPendingUses(this.sessionStartedAt);
+    return preferredCardId ? list.filter(p => p.cardId === preferredCardId) : list;
   }
 
   renderPrompt(preferredCardId = null) {
@@ -411,6 +422,7 @@ class WalletView {
     if (!box) return;
     const activeDetailId = preferredCardId || (window.barcodePresenter && window.barcodePresenter.currentCard ? window.barcodePresenter.currentCard.id : null);
     const pending = this.getPending(activeDetailId);
+    box.dataset.scopeCardId = activeDetailId || '';
     if (pending.length === 0) {
       box.hidden = true;
       box.innerHTML = '';
@@ -529,12 +541,15 @@ class WalletView {
   }
 
   async skipAll() {
-    const activeDetailId = window.barcodePresenter && window.barcodePresenter.currentCard ? window.barcodePresenter.currentCard.id : null;
-    const count = await window.cardStorage.skipAllPendingUses(activeDetailId ? undefined : this.sessionStartedAt);
+    const box = document.getElementById('usage-prompt');
+    const activeDetailId = (window.barcodePresenter && window.barcodePresenter.currentCard && window.barcodePresenter.currentCard.id)
+      || (box && box.dataset && box.dataset.scopeCardId)
+      || null;
+    const count = await window.cardStorage.skipAllPendingUses(this.sessionStartedAt, activeDetailId);
     this.customOpen = false;
     this.afterPromptHandled();
     window.app?.refreshUI();
-    if (activeDetailId && window.barcodePresenter) {
+    if (activeDetailId && window.barcodePresenter && window.barcodePresenter.currentCard) {
       window.barcodePresenter.openModal(activeDetailId);
     }
     if (count > 0) window.app?.showToast(`已略過 ${count} 筆，餘額會標示「最多剩」，可隨時點餘額改正確`, 'info');

@@ -439,12 +439,14 @@ test('scanner switches brand automatically when the code only fits another brand
 test('service worker cache version is bumped and caches the new wallet script offline', () => {
   const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  assert.match(sw, /711-wallet-cache-v20/);
-  assert.match(sw, /\.\/js\/wallet-view\.js\?v=20\.0/);
-  assert.match(html, /js\/wallet-view\.js\?v=20\.0/);
-  assert.doesNotMatch(html, /\?v=19\.0/);
+  assert.match(sw, /711-wallet-cache-v21/);
+  assert.match(sw, /\.\/js\/wallet-view\.js\?v=21\.0/);
+  assert.match(html, /js\/wallet-view\.js\?v=21\.0/);
+  assert.doesNotMatch(html, /\?v=20\.0/);
   const assetVersions = [...sw.matchAll(/\?v=([\d.]+)/g)].map(m => m[1]);
-  assert.ok(assetVersions.every(v => v === '20.0'));
+  assert.ok(assetVersions.length > 0 && assetVersions.every(v => v === '21.0'));
+  const htmlVersions = [...html.matchAll(/\?v=([\d.]+)/g)].map(m => m[1]);
+  assert.ok(htmlVersions.length > 0 && htmlVersions.every(v => v === '21.0'));
   assert.match(html, /id="wallet-view"/);
   assert.match(html, /id="usage-prompt"/);
   assert.match(html, /id="app-menu"/);

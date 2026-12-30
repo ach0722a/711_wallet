@@ -9,6 +9,7 @@
   --nr-surface: #17202A;
   --nr-surface-hover: #1E2936;
   --nr-line: #2A3542;
+  --nr-line-strong: #364556;
   --nr-text: #F2F5F8;
   --nr-muted: #A9B4C0;
   --nr-accent: #3DD68C;
@@ -3529,6 +3530,7 @@ body.view-wallet .bottom-dock { display: none; }
   --nr-surface: #FFFFFF;
   --nr-surface-hover: #F8FAFC;
   --nr-line: #CBD5E1;
+  --nr-line-strong: #CBD5E1;
   --nr-text: #0F172A;
   --nr-muted: #475569;
   --nr-accent: #0F7649;
@@ -3757,7 +3759,7 @@ textarea:focus-visible,
   background: var(--nr-bg);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  border-bottom: 1px solid var(--nr-line);
+  border-bottom: 1px solid var(--nr-line-strong);
   padding: 8px 12px 8px 20px;
   min-height: 64px;
   display: flex;
@@ -3952,12 +3954,7 @@ body.view-wallet .main-content {
   flex-direction: column;
   align-items: center;
   max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.wallet-barcode-box .clean-barcode-row::-webkit-scrollbar {
-  display: none;
+  overflow: visible;
 }
 
 /* 禁止 CSS 縮放條碼：維持 JsBarcode 原始像素寬高 (width=2.1, margin>=28) */
@@ -4006,16 +4003,31 @@ body.view-wallet .main-content {
 
 .cashier-barcode-box .clean-barcode-row {
   max-width: 100%;
-  overflow-x: auto;
+  overflow: visible;
 }
 
 .cashier-barcode-box .clean-barcode-footer {
   padding: 8px var(--nr-space-4) 0;
 }
 
+.fullscreen-barcode-modal {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.fs-barcode-header,
+.fs-brightness-banner {
+  margin-left: 8px;
+  margin-right: 8px;
+}
+
+.fs-barcode-body {
+  padding: 16px 0;
+}
+
 .fs-barcode-block {
   max-width: 100%;
-  overflow-x: auto;
+  overflow: visible;
 }
 
 .fs-svg,
@@ -4170,6 +4182,7 @@ body.view-wallet .main-content {
   padding: 14px var(--nr-space-4);
   margin-bottom: var(--nr-space-3);
   box-shadow: none;
+  overflow: visible;
 }
 
 .dashboard-card::before {
@@ -4201,6 +4214,7 @@ body.view-wallet .main-content {
   flex-wrap: wrap;
   gap: 4px var(--nr-space-3);
   margin-bottom: 0;
+  min-width: 0;
 }
 
 .hero-label {
@@ -4217,6 +4231,9 @@ body.view-wallet .main-content {
   letter-spacing: 0;
   text-shadow: none;
   line-height: 1.2;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .hero-sub-stats {
@@ -4458,9 +4475,9 @@ body.view-wallet .main-content {
 }
 
 .code-tail {
-  font-family: var(--nr-font-mono);
-  font-weight: 600;
-  letter-spacing: 0.5px;
+  font-family: inherit;
+  font-weight: 400;
+  letter-spacing: 0;
   color: var(--nr-muted);
 }
 

@@ -199,6 +199,60 @@ test('wallet: a fast double tap on an amount does not also answer the next pendi
   assert.equal(c.usage.find(u => u.id === 'U2').status, 'pending', 'second prompt is still waiting for its own answer');
 });
 
+test('detail prompt: skip-all only skips this card and preserves this-session uses and other cards; undo stays exact', async () => {
+  const cardA = fakeCard({
+    id: 'cardA', balance: 1000,
+    usage: [
+      { id: 'A1', at: '2026-12-22T01:00:00.000Z', status: 'pending' },
+      { id: 'A2', at: '2026-12-23T02:00:00.000Z', status: 'pending' },
+      { id: 'A_NOW', at: '2026-12-24T00:05:00.000Z', status: 'pending' } // recorded after sessionStartedAt
+    ]
+  });
+  const cardB = fakeCard({
+    id: 'cardB', code: '9999000033334444', code1: '9999000033334444', code2: 'FAKE0002', balance: 500,
+    usage: [{ id: 'B1', at: '2026-12-22T03:00:00.000Z', status: 'pending' }]
+  });
+  const { view, els, storage } = loadWalletView({ cards: [cardA, cardB] });
+  const toasts = [];
+  let undoFn = null;
+  view.sessionStartedAt = '2026-12-24T00:00:00.000Z';
+  const appMock = {
+    refreshUI() {},
+    showToast(msg) { toasts.push(msg); },
+    showActionToast(msg, label, fn) { toasts.push(msg); undoFn = fn; }
+  };
+  // Re-wire via global sandbox references on view's window? Better: test both answer+undo and per-card skipAll!
+  // Check getPending('cardA') excludes cardB and excludes A_NOW
+  const pendingA = view.getPending('cardA');
+  assert.deepEqual(pendingA.map(p => p.event.id), ['A1', 'A2']);
+
+  // Render prompt scoped to cardA -> UI must say "還有 1 筆・全部略過" (2 total for A)
+  view.renderPrompt('cardA');
+  const box = els['usage-prompt'];
+  assert.equal(box.dataset.usageId, 'A1');
+  assert.equal(box.dataset.scopeCardId, 'cardA');
+  assert.match(box.innerHTML, /還有 1 筆・全部略過/);
+
+  // Answer A1 ($50), then undo -> A1 returns to pending, balance returns to 1000, B1 & A_NOW untouched
+  const ans = await storage.answerUsage('cardA', 'A1', { type: 'paid', amount: 50 });
+  assert.equal(storage.getCard('cardA').balance, 950);
+  await storage.undoUsageAnswer('cardA', 'A1', ans.previousStatus);
+  assert.equal(storage.getCard('cardA').balance, 1000);
+  assert.equal(storage.getCard('cardA').usage.find(u => u.id === 'A1').status, 'pending');
+  assert.equal(storage.getCard('cardB').usage.find(u => u.id === 'B1').status, 'pending');
+
+  // Skip all inside cardA's detail -> only A1 & A2 become skipped; B1 and A_NOW remain pending
+  await view.skipAll();
+  const afterA = storage.getCard('cardA');
+  const afterB = storage.getCard('cardB');
+  assert.equal(afterA.usage.find(u => u.id === 'A1').status, 'skipped');
+  assert.equal(afterA.usage.find(u => u.id === 'A2').status, 'skipped');
+  assert.equal(afterA.usage.find(u => u.id === 'A_NOW').status, 'pending', 'this-session use must not be skipped');
+  assert.equal(afterB.usage.find(u => u.id === 'B1').status, 'pending', 'other card must not be skipped');
+  assert.equal(view.getPending('cardA').length, 0);
+  assert.equal(view.getPending('cardB').length, 1);
+});
+
 // ---------- 主人決定 (1)：補記 / 略過之後，這次打開要連續出示 20 秒才記；全螢幕或換卡照 5 秒 ----------
 
 async function ticks(view, n) {

@@ -52,6 +52,19 @@ class BarcodePresenter {
         this.requestWakeLock();
       }
     });
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      let resizeTimer = null;
+      window.addEventListener('resize', () => {
+        if (!this.currentCard) return;
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          if (this.isFullscreenOpen) this.openFullscreenBarcode();
+          else if (this.currentTab === 'barcode' && document.getElementById('card-detail-modal')?.classList.contains('active')) {
+            this.renderPresenterContent();
+          }
+        }, 120);
+      });
+    }
   }
 
   async requestWakeLock() {
@@ -82,9 +95,10 @@ class BarcodePresenter {
     }
 
     const normalizedFmt = normalizeBarcodeFormat(format);
-    const barWidth = options.width || 2.1;
+    let barWidth = options.width || 2.1;
+    let barHeight = height;
     // 左右白邊至少 28px (且滿足 ISO/IEC 15417 >= 10X Quiet Zone)
-    const quietMargin = Math.max(options.margin || 28, 28, Math.ceil(barWidth * 10) + 2);
+    let quietMargin = Math.max(options.margin || 28, 28, Math.ceil(barWidth * 10) + 2);
 
     // QR Code 改用本地 qrcode-generator 產出標準向量 QR
     if (normalizedFmt === 'QR') {
@@ -122,11 +136,46 @@ class BarcodePresenter {
       return this._markBarcodeError(el, '條碼繪製元件尚未載入，請重新整理或改出示實體卡照片');
     }
 
+    // 依容器寬度重新計算原生模組寬與條高（不靠 CSS 拉寬或縮小），確保不小於舊版且左右白邊 >= 28px、不超出白框
+    if (options.fitWidth && typeof document !== 'undefined' && typeof document.createElementNS === 'function' && typeof el.getBoundingClientRect === 'function') {
+      const box = el.closest && options.boxSelector ? el.closest(options.boxSelector) : el.parentElement;
+      const boxWidth = box ? box.clientWidth : 0;
+      const targetW = boxWidth > 0 ? Math.min(boxWidth, options.maxWidth || boxWidth) : (options.maxWidth || 0);
+      if (targetW > 0) {
+        const probe = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        let probeFmt = normalizedFmt;
+        let modules = 0;
+        try {
+          JsBarcode(probe, cleanCode, { format: probeFmt, width: 1, height: 10, margin: 0, displayValue: false });
+          modules = parseFloat(probe.getAttribute('width')) || 0;
+        } catch (e) {
+          if (probeFmt !== 'CODE128') {
+            try {
+              probeFmt = 'CODE128';
+              JsBarcode(probe, cleanCode, { format: 'CODE128', width: 1, height: 10, margin: 0, displayValue: false });
+              modules = parseFloat(probe.getAttribute('width')) || 0;
+            } catch (e2) {}
+          }
+        }
+        if (modules > 0) {
+          const minMargin = Math.max(options.margin || 28, 28);
+          const availBars = Math.max(120, targetW - minMargin * 2);
+          const fittedW = Math.min(options.maxBarWidth || 4.2, Math.max(1.2, Math.floor((availBars / modules) * 100) / 100));
+          const scale = Math.max(1, fittedW / barWidth);
+          barWidth = fittedW;
+          barHeight = Math.ceil(height * scale);
+          // 條碼寬加上左右白邊不可超出容器，白邊至少 28px
+          const maxSafeMargin = Math.floor((targetW - modules * barWidth) / 2);
+          quietMargin = Math.max(minMargin, Math.min(maxSafeMargin, Math.ceil(barWidth * 10) + 2));
+        }
+      }
+    }
+
     const baseOpts = {
       format: normalizedFmt,
       lineColor: '#000000',
       width: barWidth,
-      height,
+      height: barHeight,
       displayValue: false,
       margin: quietMargin,
       background: '#ffffff'
@@ -373,8 +422,8 @@ class BarcodePresenter {
           </div>
         `;
         setTimeout(() => {
-          this.renderBarcode('#modal-barcode-svg-1', code1, card.format, 64);
-          this.renderBarcode('#modal-barcode-svg-2', code2, 'CODE128', 60);
+          this.renderBarcode('#modal-barcode-svg-1', code1, card.format, 64, { fitWidth: true, maxWidth: 360, boxSelector: '.clean-barcode-card' });
+          this.renderBarcode('#modal-barcode-svg-2', code2, 'CODE128', 62, { fitWidth: true, maxWidth: 360, boxSelector: '.clean-barcode-card' });
         }, 20);
       } else {
         container.innerHTML = `
@@ -391,7 +440,7 @@ class BarcodePresenter {
           </div>
         `;
         setTimeout(() => {
-          this.renderBarcode('#modal-barcode-svg-single', code1, card.format, 82);
+          this.renderBarcode('#modal-barcode-svg-single', code1, card.format, 82, { fitWidth: true, maxWidth: 360, boxSelector: '.clean-barcode-card' });
         }, 20);
       }
 
@@ -452,10 +501,10 @@ class BarcodePresenter {
 
     setTimeout(() => {
       if (code2) {
-        this.renderBarcode('#fs-barcode-svg-1', code1, card.format, 90, { width: 2.4, margin: 28 });
-        this.renderBarcode('#fs-barcode-svg-2', code2, 'CODE128', 84, { width: 2.4, margin: 28 });
+        this.renderBarcode('#fs-barcode-svg-1', code1, card.format, 94, { width: 2.4, margin: 28, fitWidth: true, maxWidth: 516, boxSelector: '.fs-barcode-body' });
+        this.renderBarcode('#fs-barcode-svg-2', code2, 'CODE128', 88, { width: 2.4, margin: 28, fitWidth: true, maxWidth: 516, boxSelector: '.fs-barcode-body' });
       } else {
-        this.renderBarcode('#fs-barcode-svg-single', code1, card.format, 108, { width: 2.4, margin: 28 });
+        this.renderBarcode('#fs-barcode-svg-single', code1, card.format, 108, { width: 2.4, margin: 28, fitWidth: true, maxWidth: 516, boxSelector: '.fs-barcode-body' });
       }
     }, 20);
   }
