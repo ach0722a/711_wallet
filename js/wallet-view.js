@@ -558,7 +558,7 @@ class WalletView {
         if (window.barcodePresenter && window.barcodePresenter.currentCard) {
           window.barcodePresenter.openModal(window.barcodePresenter.currentCard.id);
         }
-        window.app?.showToast('↩️ 已復原', 'info');
+        window.app?.showToast('已復原', 'info');
       });
     } catch (err) {
       window.app?.showToast('⚠️ ' + err.message, 'warning');

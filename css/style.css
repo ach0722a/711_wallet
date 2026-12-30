@@ -5319,13 +5319,13 @@ html[data-theme="light"] .btn-quick-spend {
   flex: 0 0 auto;
 }
 
-/* 使用紀錄 & 異動紀錄 */
+/* 使用紀錄 & 異動紀錄 (跟著內容長高，由外層詳情 sheet 單層捲動，不切字) */
 .history-list {
   display: flex;
   flex-direction: column;
   gap: var(--nr-space-2);
-  max-height: 220px;
-  overflow-y: auto;
+  max-height: none;
+  overflow: visible;
 }
 
 .history-item {
@@ -5582,6 +5582,12 @@ html[data-theme="light"] .btn-secondary-action {
   padding: 5px 12px;
 }
 
+.step-badge-pill > span:last-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .step-badge-pill.step-active {
   background: rgba(61, 214, 140, 0.16);
   border-color: #3DD68C;
@@ -5827,10 +5833,58 @@ html[data-theme="light"] .btn-secondary-action {
   padding: 12px;
 }
 
+.album-row-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  cursor: pointer;
+}
+
+/* 視覺 22x22、可點範圍 48x48，不誤觸相鄰項目 */
 .album-item-check {
+  appearance: none;
+  -webkit-appearance: none;
+  width: var(--nr-touch-min);
+  height: var(--nr-touch-min);
+  min-width: var(--nr-touch-min);
+  min-height: var(--nr-touch-min);
+  margin: -8px 0 -8px -10px;
+  padding: 13px;
+  flex: none;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+}
+
+.album-item-check::before {
+  content: "";
   width: 22px;
   height: 22px;
-  accent-color: var(--nr-accent);
+  border-radius: var(--nr-radius-xs);
+  border: 2px solid var(--nr-line-strong);
+  background: var(--nr-surface);
+  display: block;
+  transition: background-color var(--nr-ease), border-color var(--nr-ease);
+}
+
+.album-item-check:checked::before {
+  background-color: var(--nr-accent);
+  border-color: var(--nr-accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23062014' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 16px 16px;
+}
+
+html[data-theme="light"] .album-item-check:checked::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E");
+}
+
+.album-item-check:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 .album-file-name {
@@ -6025,7 +6079,7 @@ html[data-theme="light"] .btn-view-mode.active {
 .comparator-controls-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 4px;
 }
 
 .slider-label-row {
@@ -6034,12 +6088,51 @@ html[data-theme="light"] .btn-view-mode.active {
   gap: var(--nr-space-2);
   font-size: var(--nr-text-xs);
   color: var(--nr-muted);
-  margin-bottom: 4px;
+  margin-bottom: -6px;
 }
 
+/* 可點高度 48px，視覺軌道維持細長俐落 */
 .repair-slider {
+  -webkit-appearance: none;
+  appearance: none;
   width: 100%;
-  accent-color: var(--nr-accent);
+  height: var(--nr-touch-min);
+  min-height: var(--nr-touch-min);
+  background: transparent;
+  cursor: pointer;
+  margin: 0;
+  padding: 0;
+}
+
+.repair-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--nr-track);
+}
+
+.repair-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--nr-accent);
+  border: 2px solid var(--nr-surface);
+  margin-top: -8px;
+}
+
+.repair-slider::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--nr-track);
+}
+
+.repair-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--nr-accent);
+  border: 2px solid var(--nr-surface);
 }
 
 .fit-btn-row {

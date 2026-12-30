@@ -347,7 +347,7 @@ class BarcodePresenter {
     this.currentCard = updated;
     this.openModal(updated.id);
     window.app?.refreshUI();
-    window.app?.showToast(updated.isRedeemed ? '✅ 已標記為【已使用】' : '↩️ 已恢復為【未使用】', 'info');
+    window.app?.showToast(updated.isRedeemed ? '已標記為「已使用」' : '已恢復為「未使用」', 'info');
   }
 
   switchTab(tab) {

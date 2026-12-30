@@ -113,7 +113,7 @@ class CardScanner {
             status: 'brand_switched',
             brandId,
             batchCount: this.currentBatchCards.length,
-            message: `🔀 自動切換為「${brand.label}」${brand.mode === 'dual' ? '雙段' : '單段'}`
+            message: `自動切換為「${brand.label}」${brand.mode === 'dual' ? '雙段' : '單段'}`
           });
         }
         return true;
@@ -526,7 +526,7 @@ class CardScanner {
           code1: candidateCode1,
           code2: candidateCode2,
           batchCount: this.currentBatchCards.length,
-          message: `🔍 同框捕捉到兩段條碼 (...${candidateCode1.slice(-4)} + ${candidateCode2})，再次核對中...`
+          message: `同框捕捉到兩段條碼 (...${candidateCode1.slice(-4)} + ${candidateCode2})，再次核對中...`
         });
       }
       return;
@@ -598,7 +598,7 @@ class CardScanner {
             code1: null,
             code2: null,
             batchCount: this.currentBatchCards.length,
-            message: '⏱️ 等待另一段條碼逾時，已清空緩衝請重新對準同一張卡'
+            message: '等待另一段條碼逾時，已清空緩衝請重新對準同一張卡'
           });
         }
       }
@@ -632,7 +632,7 @@ class CardScanner {
           code1: this.collectedCode1,
           code2: null,
           batchCount: this.currentBatchCards.length,
-          message: `📍 已掃到卡號 (...${this.collectedCode1.slice(-6)})，請繼續掃檢核碼或點「略過第二段」`
+          message: `已掃到卡號 (...${this.collectedCode1.slice(-6)})，請繼續掃檢核碼或點「略過第二段」`
         });
       } else if (this.collectedCode2) {
         onScanSuccess({
@@ -640,7 +640,7 @@ class CardScanner {
           code1: null,
           code2: this.collectedCode2,
           batchCount: this.currentBatchCards.length,
-          message: `📍 已掃到檢核碼 (${this.collectedCode2})，請繼續掃同一張卡的主卡號`
+          message: `已掃到檢核碼 (${this.collectedCode2})，請繼續掃同一張卡的主卡號`
         });
       }
     }
@@ -711,7 +711,7 @@ class CardScanner {
           code: primaryCode,
           card: existing,
           batchCount: this.currentBatchCards.length,
-          message: `⚠️ 卡片已存在（${statusDesc}）`
+          message: `卡片已存在（${statusDesc}）`
         });
       }
       this.resetBuffer();
@@ -777,7 +777,7 @@ class CardScanner {
           code1: newCard.code1,
           code2: newCard.code2,
           batchCount: this.currentBatchCards.length,
-          message: `🎉 已完成第 ${this.currentBatchCards.length} 張卡片（已存 ${parts.join('＋')}）`
+          message: `已完成第 ${this.currentBatchCards.length} 張卡片（已存 ${parts.join('＋')}）`
         });
       }
     } catch (err) {
@@ -1443,7 +1443,7 @@ class CardScanner {
     }
     if (res.status === 'duplicate') {
       if (onScanSuccess) {
-        onScanSuccess({ status: 'duplicate', code: res.code1, card: res.existingCard, message: '⚠️ ' + res.reason });
+        onScanSuccess({ status: 'duplicate', code: res.code1, card: res.existingCard, message: res.reason });
       }
       return res.code1;
     }

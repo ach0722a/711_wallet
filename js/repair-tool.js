@@ -487,7 +487,7 @@ class BarcodeRepairTool {
     setTxt('val-offset-y', '0px');
 
     this.updateComparatorView();
-    window.app?.showToast('↔ 已一鍵拉滿條碼寬度！', 'info');
+    window.app?.showToast('已一鍵拉滿條碼寬度', 'info');
   }
 
   resetTransform() {

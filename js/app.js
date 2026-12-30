@@ -836,23 +836,26 @@ class AppController {
 
     if (hintEl) hintEl.textContent = text;
 
+    const iconFn = typeof window.nrIcon === 'function' ? window.nrIcon : () => '';
     if (pill1) {
+      const labelEl = pill1.querySelector('span:last-child');
       if (state.code1) {
         pill1.className = 'step-badge-pill step-active';
-        pill1.querySelector('span:last-child').textContent = `卡號 ✔ (...${state.code1.slice(-4)})`;
+        if (labelEl) labelEl.innerHTML = `${iconFn('check', 14)}<span>卡號 (...${this.escapeHTML(state.code1.slice(-4))})</span>`;
       } else {
         pill1.className = 'step-badge-pill';
-        pill1.querySelector('span:last-child').textContent = '純數字卡號';
+        if (labelEl) labelEl.textContent = '純數字卡號';
       }
     }
 
     if (pill2) {
+      const labelEl = pill2.querySelector('span:last-child');
       if (state.code2) {
         pill2.className = 'step-badge-pill step-active-orange';
-        pill2.querySelector('span:last-child').textContent = `檢核碼 ✔ (${state.code2})`;
+        if (labelEl) labelEl.innerHTML = `${iconFn('check', 14)}<span>檢核碼 (${this.escapeHTML(state.code2)})</span>`;
       } else {
         pill2.className = 'step-badge-pill';
-        pill2.querySelector('span:last-child').textContent = '檢核碼';
+        if (labelEl) labelEl.textContent = '檢核碼';
       }
     }
 
@@ -1329,14 +1332,14 @@ class AppController {
       return;
     }
     if (!storage.matchesCode1(brand, code1)) {
-      this.showToast(`❌ 條碼不符合 ${brand.label} 的第一段規則，可至 ⚙️ 設定調整`, 'error');
+      this.showToast(`條碼不符合 ${brand.label} 的第一段規則，可至設定調整`, 'error');
       return;
     }
 
     const rawCode2 = document.getElementById('card-form-code2').value;
     const code2 = brand.mode === 'dual' && rawCode2 ? storage.normalizeCode(brand, rawCode2) : '';
     if (code2 && !storage.matchesCode2(brand, code2)) {
-      this.showToast(`❌ 檢核碼不符合 ${brand.label} 的第二段規則，可至 ⚙️ 設定調整`, 'error');
+      this.showToast(`檢核碼不符合 ${brand.label} 的第二段規則，可至設定調整`, 'error');
       return;
     }
 
@@ -1427,8 +1430,8 @@ class AppController {
   }
 
   _formatToastContent(message, type) {
-    // 視覺上移除開頭裝飾性 emoji 改以 2px 線條 SVG 顯示 (保留原訊息字串呼叫介面相容既有測試)
-    const clean = String(message || '').replace(/^[\u2600-\u27BF\uD83C-\uDBFF][\uDC00-\uDFFF]?\uFE0F?\s*/, '');
+    // 視覺上移除開頭裝飾性 emoji 改以 2px 線條 SVG 顯示 (不動字串中間的使用者卡名與備註，亦保留原呼叫介面相容測試)
+    const clean = String(message || '').replace(/^(?:[\u2190-\u21FF\u2300-\u23FF\u2600-\u27BF]|[\uD83C-\uDBFF][\uDC00-\uDFFF])\uFE0F?\s*/, '');
     const iconFn = typeof window.nrIcon === 'function' ? window.nrIcon : () => '';
     const iconMap = { success: 'check', warning: 'alert', error: 'alert', info: 'info' };
     return { clean, iconHtml: iconFn(iconMap[type] || 'info', 18) };
