@@ -8,6 +8,12 @@
  * 4. 全面跳脫動態文字與驗證 photoUrl，使用頁內燈箱預覽照片，杜絕儲存型 XSS。
  */
 
+function presenterIcon(name, size = 18) {
+  return (typeof window !== 'undefined' && typeof window.nrIcon === 'function')
+    ? window.nrIcon(name, size)
+    : '';
+}
+
 function escapeHtmlSafe(str) {
   if (typeof window !== 'undefined' && window.app && typeof window.app.escapeHTML === 'function') {
     return window.app.escapeHTML(str);
@@ -221,7 +227,7 @@ class BarcodePresenter {
           errBox.className = 'barcode-render-error';
           parent.insertBefore(errBox, svgEl.nextSibling);
         }
-        errBox.textContent = `⚠️ ${reason}`;
+        errBox.innerHTML = `${presenterIcon('alert', 16)}<span>${escapeHtmlSafe(reason)}</span>`;
       }
     }
     return { ok: false, error: reason };
@@ -270,8 +276,10 @@ class BarcodePresenter {
         itemActionPanel.style.display = 'block';
         const toggleBtn = document.getElementById('btn-toggle-item-redeem');
         if (toggleBtn) {
-          toggleBtn.textContent = card.isRedeemed ? '🔄 重新標記為【未使用】' : '🔘 標記此商品為【已使用】';
-          toggleBtn.className = `btn-redeem-action ${card.isRedeemed ? 'btn-redeemed-undo' : 'btn-redeemed-do'}`;
+          toggleBtn.innerHTML = card.isRedeemed
+            ? `${presenterIcon('refresh', 18)}<span>重新標記為「未使用」</span>`
+            : `${presenterIcon('check', 18)}<span>標記此商品為「已使用」</span>`;
+          toggleBtn.className = `nr-btn btn-redeem-action ${card.isRedeemed ? 'btn-redeemed-undo' : 'nr-btn-primary btn-redeemed-do'}`;
         }
       }
     } else {
@@ -311,6 +319,8 @@ class BarcodePresenter {
     if (spendInput) spendInput.value = '';
 
     modal.classList.add('active');
+    const sheet = modal.querySelector && modal.querySelector('.sheet-content');
+    if (sheet) sheet.scrollTop = 0;
     document.body.style.overflow = 'hidden';
   }
 
@@ -359,10 +369,10 @@ class BarcodePresenter {
     const tabHtml = `
       <div class="presenter-tab-switch">
         <button type="button" class="presenter-tab-btn ${this.currentTab === 'barcode' ? 'active' : ''}" data-presenter-tab="barcode">
-          📊 數位條碼
+          ${presenterIcon('barcode', 18)}<span>數位條碼</span>
         </button>
         <button type="button" class="presenter-tab-btn ${this.currentTab === 'photo' ? 'active' : ''}" data-presenter-tab="photo">
-          📷 實體卡照片 ${hasPhoto ? '✔' : ''}
+          ${presenterIcon('photo', 18)}<span>實體卡照片</span>${hasPhoto ? presenterIcon('check', 16) : ''}
         </button>
       </div>
     `;
@@ -372,11 +382,11 @@ class BarcodePresenter {
         container.innerHTML = `
           ${tabHtml}
           <div class="card-photo-wrapper">
-            <img class="card-real-photo" id="modal-real-photo-img" alt="商品卡照片" style="cursor: zoom-in;">
+            <img class="card-real-photo" id="modal-real-photo-img" alt="商品卡照片">
           </div>
           <div class="photo-action-row">
-            <label class="btn-retake-photo" style="cursor: pointer;">
-              🔄 重拍/更換照片
+            <label class="nr-btn btn-retake-photo">
+              ${presenterIcon('refresh', 18)}<span>重拍／更換照片</span>
               <input type="file" accept="image/*" capture="environment" style="display:none;" id="input-retake-photo">
             </label>
           </div>
@@ -394,10 +404,10 @@ class BarcodePresenter {
         container.innerHTML = `
           ${tabHtml}
           <div class="card-photo-empty">
-            <div style="font-size: 32px; margin-bottom: 8px;">📷</div>
-            <div style="font-size: 13px; color: #64748b; margin-bottom: 12px;">尚未拍攝此卡片的實體照片</div>
-            <label class="btn-primary" style="cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
-              📸 立即拍照存入
+            <div class="card-photo-empty-icon" aria-hidden="true">${presenterIcon('camera', 32)}</div>
+            <div class="card-photo-empty-text">尚未拍攝此卡片的實體照片</div>
+            <label class="nr-btn nr-btn-primary btn-primary">
+              ${presenterIcon('camera', 18)}<span>立即拍照存入</span>
               <input type="file" accept="image/*" capture="environment" style="display:none;" id="input-first-photo">
             </label>
           </div>
@@ -412,6 +422,9 @@ class BarcodePresenter {
       const escCode2 = escapeHtmlSafe(this.formatCardCode(code2));
       const isQR = normalizeBarcodeFormat(card.format) === 'QR';
       const svgClass = isQR ? 'clean-svg clean-svg-qr' : 'clean-svg';
+      const brightnessTipHtml = showBrightnessTip
+        ? `<span class="barcode-tip-inline">${presenterIcon('sun', 16)}<span>結帳請調高螢幕亮度</span></span>`
+        : '<span></span>';
 
       if (code2) {
         container.innerHTML = `
@@ -419,7 +432,7 @@ class BarcodePresenter {
           <div class="clean-barcode-card" id="clean-barcode-tap-target" title="點擊放大全螢幕純白出示">
             <div class="clean-barcode-row">
               <svg id="modal-barcode-svg-1" class="${svgClass}"></svg>
-              <div class="clean-digits">${escCode1}</div>
+              <div class="clean-digits nr-num">${escCode1}</div>
             </div>
             <div class="clean-barcode-sep"></div>
             <div class="clean-barcode-row">
@@ -427,8 +440,8 @@ class BarcodePresenter {
               <div class="clean-digits">${escCode2}</div>
             </div>
             <div class="clean-barcode-footer">
-              ${showBrightnessTip ? '<span>☀️ 結帳請調高螢幕亮度</span>' : '<span></span>'}
-              <button type="button" class="btn-fullscreen-barcode" id="btn-open-fullscreen-barcode">⛶ 全螢幕出示</button>
+              ${brightnessTipHtml}
+              <button type="button" class="btn-fullscreen-barcode" id="btn-open-fullscreen-barcode">${presenterIcon('expand', 16)}<span>全螢幕出示</span></button>
             </div>
           </div>
         `;
@@ -442,11 +455,11 @@ class BarcodePresenter {
           <div class="clean-barcode-card" id="clean-barcode-tap-target" title="點擊放大全螢幕純白出示">
             <div class="clean-barcode-row">
               <svg id="modal-barcode-svg-single" class="${svgClass}"></svg>
-              <div class="clean-digits">${escCode1}</div>
+              <div class="clean-digits nr-num">${escCode1}</div>
             </div>
             <div class="clean-barcode-footer">
-              ${showBrightnessTip ? '<span>☀️ 結帳請調高螢幕亮度</span>' : '<span></span>'}
-              <button type="button" class="btn-fullscreen-barcode" id="btn-open-fullscreen-barcode">⛶ 全螢幕出示</button>
+              ${brightnessTipHtml}
+              <button type="button" class="btn-fullscreen-barcode" id="btn-open-fullscreen-barcode">${presenterIcon('expand', 16)}<span>全螢幕出示</span></button>
             </div>
           </div>
         `;
@@ -635,15 +648,15 @@ class BarcodePresenter {
       return `
         <div class="history-item">
           <div class="history-left">
-            <span class="history-icon ${isDeduct ? 'icon-deduct' : 'icon-edit'}">
-              ${isDeduct ? '🛒' : '✏️'}
+            <span class="history-icon ${isDeduct ? 'icon-deduct' : 'icon-edit'}" aria-hidden="true">
+              ${isDeduct ? presenterIcon('cart', 16) : presenterIcon('pencil', 16)}
             </span>
             <div>
               <div class="history-note">${safeNote}</div>
-              <div class="history-time">${escapeHtmlSafe(timeStr)}</div>
+              <div class="history-time nr-num">${escapeHtmlSafe(timeStr)}</div>
             </div>
           </div>
-          <div class="history-right">
+          <div class="history-right nr-num">
             ${amountText ? `<div class="history-amount ${isDeduct ? 'amount-minus' : 'amount-neutral'}">${escapeHtmlSafe(amountText)}</div>` : ''}
             <div class="history-balance">餘額 $${escapeHtmlSafe(h.balanceAfter ?? 0)}</div>
           </div>
@@ -679,13 +692,13 @@ class BarcodePresenter {
       return `
         <div class="history-item">
           <div class="history-left">
-            <span class="history-icon ${icon}">${ev.status === 'paid' ? '🛒' : '🕒'}</span>
+            <span class="history-icon ${icon}" aria-hidden="true">${ev.status === 'paid' ? presenterIcon('cart', 16) : presenterIcon('clock', 16)}</span>
             <div>
               <div class="history-note">${escapeHtmlSafe(note)}</div>
-              <div class="history-time">${escapeHtmlSafe(timeStr)}</div>
+              <div class="history-time nr-num">${escapeHtmlSafe(timeStr)}</div>
             </div>
           </div>
-          <div class="history-right">
+          <div class="history-right nr-num">
             ${ev.status === 'paid' ? `<div class="history-amount amount-minus">-$${escapeHtmlSafe(ev.amount ?? 0)}</div>` : ''}
           </div>
         </div>

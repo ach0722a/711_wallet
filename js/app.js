@@ -881,7 +881,7 @@ class AppController {
       } else if (!state.code1 && state.code2) {
         reticleLabel.textContent = '已讀檢核碼，請掃同一張卡號';
       } else {
-        reticleLabel.textContent = '⚡ 同框對準卡片背面兩段條碼';
+        reticleLabel.textContent = '同框對準卡片背面兩段條碼';
       }
     }
   }
@@ -889,6 +889,7 @@ class AppController {
   handleScanResult(res) {
     const liveCountEl = document.getElementById('scanner-live-count');
     const trayEl = document.getElementById('scanner-recent-tray');
+    const iconFn = typeof window.nrIcon === 'function' ? window.nrIcon : () => '';
 
     if (res.status === 'same_frame_verifying') {
       this.updateScannerStepHint(res.message, { code1: res.code1, code2: res.code2 });
@@ -905,7 +906,7 @@ class AppController {
       this.showToast(res.message, 'warning');
     } else if (res.status === 'success') {
       if (liveCountEl) liveCountEl.textContent = res.batchCount;
-      this.updateScannerStepHint('⚡ 對準下一張卡片，同框連讀兩次自動入庫', {});
+      this.updateScannerStepHint('對準下一張卡片，同框連讀兩次自動入庫', {});
 
       if (trayEl) {
         const placeholder = trayEl.querySelector('.tray-placeholder');
@@ -917,9 +918,9 @@ class AppController {
         const isItem = res.card.cardType === 'item';
         pill.innerHTML = `
           <span class="scanned-code">...${this.escapeHTML(displayCode.slice(-6))}</span>
-          ${res.card.code2 ? '<span class="badge-mini-dual">雙段</span>' : ''}
-          ${res.card.photoUrl ? '<span style="font-size:10px;">📷</span>' : ''}
-          <span class="scanned-val">${isItem ? '🎁 商品券' : `+$${res.card.faceValue}`}</span>
+          ${res.card.code2 ? '<span class="nr-tag">雙段</span>' : ''}
+          ${res.card.photoUrl ? `<span class="nr-tag nr-tag-icon" aria-label="有照片">${iconFn('photo', 14)}</span>` : ''}
+          <span class="scanned-val">${isItem ? '商品券' : `+$${res.card.faceValue}`}</span>
         `;
         trayEl.prepend(pill);
       }
@@ -928,7 +929,7 @@ class AppController {
       this.refreshUI();
     } else if (res.status === 'duplicate') {
       this.hideFaceAsk();
-      this.updateScannerStepHint('⚠️ 卡片已存在，請換下一張', {});
+      this.updateScannerStepHint('卡片已存在，請換下一張', {});
       this.showToast(res.message, 'warning');
     } else if (res.status === 'brand_switched') {
       this.syncScannerBrandUI();
@@ -961,8 +962,9 @@ class AppController {
   renderFaceChips(container, onPick) {
     if (!container) return;
     const values = this.getFaceValueOptions();
-    container.innerHTML = values.map(v => `<button type="button" class="usage-chip usage-chip-amount" data-face="${v}">$${Number(v).toLocaleString('en-US')}</button>`).join('')
-      + '<button type="button" class="usage-chip usage-chip-ghost" data-face="item">🎁 商品券</button>';
+    const iconFn = typeof window.nrIcon === 'function' ? window.nrIcon : () => '';
+    container.innerHTML = values.map(v => `<button type="button" class="usage-chip usage-chip-amount nr-num" data-face="${v}">$${Number(v).toLocaleString('en-US')}</button>`).join('')
+      + `<button type="button" class="usage-chip usage-chip-ghost" data-face="item">${iconFn('gift', 16)}<span>商品券</span></button>`;
     container.onclick = (e) => {
       const btn = e.target.closest('[data-face]');
       if (!btn) return;
@@ -1036,14 +1038,14 @@ class AppController {
       this._updateAlbumCommitButton();
     });
     modal.classList.add('active');
-    listEl.innerHTML = '<div class="empty-history">🔍 正在逐張增強影像並辨識條碼...</div>';
+    listEl.innerHTML = '<div class="empty-history">正在逐張增強影像並辨識條碼...</div>';
     if (commitBtn) {
       commitBtn.disabled = true;
       commitBtn.textContent = '辨識中...';
     }
 
     const results = await window.cardScanner.scanImageFiles(files, ({ index, total, fileName }) => {
-      summaryEl.textContent = `🔍 正在辨識第 ${index} / ${total} 張：${fileName}`;
+      summaryEl.textContent = `正在辨識第 ${index} / ${total} 張：${fileName}`;
     });
 
     this._albumImportResults = results;
@@ -1062,13 +1064,14 @@ class AppController {
     const failCount = results.filter(r => r.status === 'failed').length;
     summaryEl.textContent = `共 ${results.length} 張：可匯入 ${okCount} 張、重複 ${dupCount} 張、失敗 ${failCount} 張`;
 
+    const iconFn = typeof window.nrIcon === 'function' ? window.nrIcon : () => '';
     listEl.innerHTML = results.map((item, idx) => {
       const canSelect = item.status === 'ok' || item.status === 'partial';
       const badgeMap = {
-        ok: '<span class="album-badge album-badge-ok">✅ 成功</span>',
-        partial: '<span class="album-badge album-badge-warn">⚠️ 單段</span>',
-        duplicate: '<span class="album-badge album-badge-dup">🔁 重複</span>',
-        failed: '<span class="album-badge album-badge-fail">❌ 失敗</span>'
+        ok: `<span class="album-badge album-badge-ok">${iconFn('check', 14)}<span>成功</span></span>`,
+        partial: `<span class="album-badge album-badge-warn">${iconFn('alert', 14)}<span>單段</span></span>`,
+        duplicate: `<span class="album-badge album-badge-dup">${iconFn('refresh', 14)}<span>重複</span></span>`,
+        failed: `<span class="album-badge album-badge-fail">${iconFn('close', 14)}<span>失敗</span></span>`
       };
       const codeDesc = item.code1
         ? `${this.escapeHTML(item.code1)}${item.code2 ? ' ＋ ' + this.escapeHTML(item.code2) : ''}`
@@ -1109,7 +1112,7 @@ class AppController {
     const selectedCount = (this._albumImportResults || []).filter(r => r.selected).length;
     const needFace = !this._albumFace;
     commitBtn.disabled = selectedCount === 0 || needFace;
-    commitBtn.textContent = needFace && selectedCount > 0 ? '先選面額' : `✅ 存入已勾選 (${selectedCount})`;
+    commitBtn.textContent = needFace && selectedCount > 0 ? '先選面額' : `存入已勾選 (${selectedCount})`;
   }
 
   async commitAlbumImport() {
@@ -1241,7 +1244,13 @@ class AppController {
     }
 
     const card = cardId ? storage.getCard(cardId) : null;
-    document.getElementById('card-form-title').textContent = card ? '✏️ 編輯卡片資料' : '➕ 手動新增卡片';
+    const formIconFn = typeof window.nrIcon === 'function' ? window.nrIcon : () => '';
+    const titleEl = document.getElementById('card-form-title');
+    if (titleEl) {
+      titleEl.innerHTML = card
+        ? `${formIconFn('pencil', 20)}<span>編輯卡片資料</span>`
+        : `${formIconFn('plus', 20)}<span>手動新增卡片</span>`;
+    }
     document.getElementById('card-form-id').value = card ? card.id : '';
     document.getElementById('card-form-brand').value = card
       ? storage.getCardBrand(card).id
@@ -1417,6 +1426,14 @@ class AppController {
     URL.revokeObjectURL(url);
   }
 
+  _formatToastContent(message, type) {
+    // 視覺上移除開頭裝飾性 emoji 改以 2px 線條 SVG 顯示 (保留原訊息字串呼叫介面相容既有測試)
+    const clean = String(message || '').replace(/^[\u2600-\u27BF\uD83C-\uDBFF][\uDC00-\uDFFF]?\uFE0F?\s*/, '');
+    const iconFn = typeof window.nrIcon === 'function' ? window.nrIcon : () => '';
+    const iconMap = { success: 'check', warning: 'alert', error: 'alert', info: 'info' };
+    return { clean, iconHtml: iconFn(iconMap[type] || 'info', 18) };
+  }
+
   showToast(message, type = 'info') {
     let container = document.getElementById('toast-container');
     if (!container) {
@@ -1425,9 +1442,18 @@ class AppController {
       document.body.appendChild(container);
     }
 
+    const { clean, iconHtml } = this._formatToastContent(message, type);
     const toast = document.createElement('div');
     toast.className = `toast-pill toast-${type} animate-toast`;
-    toast.textContent = message;
+    if (iconHtml) {
+      const icWrap = document.createElement('span');
+      icWrap.className = 'toast-icon';
+      icWrap.innerHTML = iconHtml;
+      toast.appendChild(icWrap);
+    }
+    const text = document.createElement('span');
+    text.textContent = clean;
+    toast.appendChild(text);
 
     container.appendChild(toast);
     setTimeout(() => {
@@ -1444,10 +1470,17 @@ class AppController {
       container.id = 'toast-container';
       document.body.appendChild(container);
     }
+    const { clean, iconHtml } = this._formatToastContent(message, 'success');
     const toast = document.createElement('div');
     toast.className = 'toast-pill toast-success toast-with-action animate-toast';
+    if (iconHtml) {
+      const icWrap = document.createElement('span');
+      icWrap.className = 'toast-icon';
+      icWrap.innerHTML = iconHtml;
+      toast.appendChild(icWrap);
+    }
     const text = document.createElement('span');
-    text.textContent = message;
+    text.textContent = clean;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'toast-action-btn';

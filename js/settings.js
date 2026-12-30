@@ -193,15 +193,19 @@ class SettingsPanel {
       const rules = b.mode === 'dual'
         ? `兩段｜① ${esc(describePattern(b.code1Pattern))}　② ${esc(describePattern(b.code2Pattern))}`
         : `一段｜${esc(describePattern(b.code1Pattern))}`;
+      const isDefault711 = b.id === window.DEFAULT_BRAND;
+      const chipStyle = isDefault711 ? '' : ` style="border-color: ${esc(b.color)};"`;
       return `
         <div class="settings-brand-row">
-          <span class="card-brand-badge" style="background: ${esc(b.color)};">${esc(b.label)}</span>
+          <span class="nr-chip"${chipStyle}>${esc(b.label)}</span>
           <div class="settings-brand-info">
             <div class="settings-brand-rules">${rules}</div>
-            <div class="settings-hint">${count} 張卡片${b.id === window.DEFAULT_BRAND ? '・預設' : ''}</div>
+            <div class="settings-hint">${count} 張卡片${isDefault711 ? '・預設' : ''}</div>
           </div>
-          <button class="btn-settings-small" data-action="edit" data-id="${esc(b.id)}">編輯</button>
-          ${b.id === window.DEFAULT_BRAND ? '' : `<button class="btn-settings-small btn-settings-danger" data-action="delete" data-id="${esc(b.id)}">刪除</button>`}
+          <div class="settings-brand-actions">
+            <button type="button" class="nr-btn-sm btn-settings-small" data-action="edit" data-id="${esc(b.id)}">編輯</button>
+            ${isDefault711 ? '' : `<button type="button" class="nr-btn-sm nr-btn-danger btn-settings-small btn-settings-danger" data-action="delete" data-id="${esc(b.id)}">刪除</button>`}
+          </div>
         </div>
       `;
     }).join('');
@@ -314,7 +318,7 @@ class SettingsPanel {
       try {
         if (brand[key]) new RegExp(brand[key]);
       } catch (e) {
-        out.textContent = `⚠️ 規則格式錯誤：${brand[key]}`;
+        out.textContent = `規則格式錯誤：${brand[key]}`;
         return;
       }
     }
@@ -323,11 +327,11 @@ class SettingsPanel {
     const isDual = brand.mode === 'dual';
     let result;
     if (storage.matchesCode1(brand, code)) {
-      result = `✅ 「${code}」符合${isDual ? '第一段 (卡號)' : ''}格式`;
+      result = `符合：「${code}」符合${isDual ? '第一段 (卡號)' : ''}格式`;
     } else if (isDual && storage.matchesCode2(brand, code)) {
-      result = `✅ 「${code}」符合第二段 (檢核碼) 格式`;
+      result = `符合：「${code}」符合第二段 (檢核碼) 格式`;
     } else {
-      result = `❌ 「${code}」不符合格式，掃描時會被忽略`;
+      result = `不符合：「${code}」不符合格式，掃描時會被忽略`;
     }
     out.textContent = [result, out.textContent].filter(Boolean).join('\n');
   }
@@ -336,8 +340,8 @@ class SettingsPanel {
   dualRuleWarning() {
     const brand = this.readEditor();
     if (brand.mode !== 'dual') return '';
-    if (!brand.code1Pattern) return '⚠️ 兩段模式下，第一段要設格式，不然所有條碼都會被當成卡號';
-    if (brand.code1Pattern === brand.code2Pattern) return '⚠️ 兩段的格式一樣，系統會分不出哪個是卡號、哪個是檢核碼';
+    if (!brand.code1Pattern) return '注意：兩段模式下，第一段要設格式，不然所有條碼都會被當成卡號';
+    if (brand.code1Pattern === brand.code2Pattern) return '注意：兩段的格式一樣，系統會分不出哪個是卡號、哪個是檢核碼';
     return '';
   }
 
@@ -430,7 +434,10 @@ class SettingsPanel {
     const toggleBtn = document.getElementById('btn-cloud-toggle-config');
     if (toggleBtn) {
       toggleBtn.style.display = configured ? '' : 'none';
-      toggleBtn.textContent = this.showCloudConfigManual ? '收合設定' : '🔧 更換設定';
+      const iconFn = typeof window.nrIcon === 'function' ? window.nrIcon : () => '';
+      toggleBtn.innerHTML = this.showCloudConfigManual
+        ? '<span>收合設定</span>'
+        : `${iconFn('wrench', 16)}<span>更換設定</span>`;
     }
     authBox.style.display = configured && cloud.ready ? '' : 'none';
     show('btn-cloud-login', !cloud.user);
@@ -441,16 +448,16 @@ class SettingsPanel {
     if (!configured) {
       text = '尚未設定。貼上 Firebase 專案設定後即可用 Google 帳號登入，跨裝置同步卡片。';
     } else if (!cloud.ready) {
-      text = cloud.lastError ? `⚠️ 無法連線：${cloud.lastError}` : '正在連線 Firebase...';
+      text = cloud.lastError ? `無法連線：${cloud.lastError}` : '正在連線 Firebase...';
     } else if (!cloud.user) {
       text = '已設定 Firebase，請登入以開始同步。';
     } else if (cloud.syncing) {
-      text = `🔄 同步中...（${cloud.user.email}）`;
+      text = `同步中...（${cloud.user.email}）`;
     } else {
       const when = cloud.lastSyncAt ? new Date(cloud.lastSyncAt).toLocaleString() : '尚未同步';
-      text = `✅ 已登入 ${cloud.user.email}｜上次同步：${when}`;
+      text = `已登入 ${cloud.user.email}｜上次同步：${when}`;
     }
-    if (cloud.ready && cloud.lastError && !cloud.syncing) text += `\n⚠️ ${cloud.lastError}`;
+    if (cloud.ready && cloud.lastError && !cloud.syncing) text += `\n錯誤：${cloud.lastError}`;
     statusEl.textContent = text;
   }
 }

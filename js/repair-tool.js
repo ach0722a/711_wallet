@@ -149,7 +149,7 @@ class BarcodeRepairTool {
     this.isProcessing = true;
 
     const statusEl = document.getElementById('repair-status-text');
-    if (statusEl) statusEl.textContent = '🔄 正在進行多輪影像增強與條碼重掃...';
+    if (statusEl) statusEl.textContent = '正在進行多輪影像增強與條碼重掃...';
 
     let foundBarcode = null;
 
@@ -182,7 +182,7 @@ class BarcodeRepairTool {
         const detector = new window.BarcodeDetector({ formats: ['code_128', 'code_39', 'ean_13', 'qr_code'] });
         for (let i = 0; i < filters.length; i++) {
           const f = filters[i];
-          if (statusEl) statusEl.textContent = `🔍 [濾鏡 ${i + 1}/${filters.length}] ${f.name} 分析中...`;
+          if (statusEl) statusEl.textContent = `[濾鏡 ${i + 1}/${filters.length}] ${f.name} 分析中...`;
           ctx.drawImage(sourceImg, 0, 0, canvas.width, canvas.height);
           const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
           f.fn(imgData.data);
@@ -210,13 +210,13 @@ class BarcodeRepairTool {
     if (foundBarcode) {
       const safeFound = window.app ? window.app.escapeHTML(foundBarcode) : foundBarcode;
       if (statusEl) {
-        statusEl.innerHTML = `<span style="color: var(--c-neon-green); font-weight: 800;">🎉 自動還原解碼成功：<b>${safeFound}</b></span>`;
+        statusEl.innerHTML = `<span class="repair-status-ok">自動還原解碼成功：<b>${safeFound}</b></span>`;
       }
-      window.app?.showToast(`🎉 影像增強成功還原：${foundBarcode}`, 'success');
+      window.app?.showToast(`自動還原解碼成功：${foundBarcode}`, 'success');
       this.selectCandidate(foundBarcode);
     } else {
       if (statusEl) {
-        statusEl.innerHTML = `<span style="color: var(--c-orange); font-weight: 700;">⚠️ 照片較模糊或反光，請使用下方「透光條紋比對」與「逐字推敲盤」手動核對！</span>`;
+        statusEl.innerHTML = `<span class="repair-status-warn">照片較模糊或反光，請使用下方「透光條紋比對」與「逐字推敲盤」手動核對</span>`;
       }
     }
   }
@@ -336,7 +336,7 @@ class BarcodeRepairTool {
     container.innerHTML = candidateArray.map((cand) => `
       <div class="candidate-card-pill ${cand === this.currentCandidateCode ? 'active' : ''}" data-candidate="${esc(cand)}">
         <span class="cand-text">${esc(cand)}</span>
-        <span class="cand-badge">套用比對 ➔</span>
+        <span class="cand-badge">套用比對 →</span>
       </div>
     `).join('');
 
