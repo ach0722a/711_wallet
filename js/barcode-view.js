@@ -159,14 +159,25 @@ class BarcodePresenter {
         }
         if (modules > 0) {
           const minMargin = Math.max(options.margin || 28, 28);
-          const availBars = Math.max(120, targetW - minMargin * 2);
-          const fittedW = Math.min(options.maxBarWidth || 4.2, Math.max(1.2, Math.floor((availBars / modules) * 100) / 100));
+          const availWith28 = targetW - minMargin * 2;
+          const wWith28 = availWith28 > 0 ? Math.floor((availWith28 / modules) * 100) / 100 : 0;
+          let fittedW;
+          let computedMargin;
+          if (wWith28 >= 1.8) {
+            // 一般長度條碼：維持左右白邊至少 28px
+            fittedW = Math.min(options.maxBarWidth || 4.2, wWith28);
+            const maxSafeMargin = Math.floor((targetW - modules * fittedW) / 2);
+            computedMargin = Math.max(minMargin, Math.min(maxSafeMargin, Math.ceil(fittedW * 10) + 2));
+          } else {
+            // 長碼在窄螢幕放不下 28px 白邊時：白邊可縮至 >= 10 個模組寬，確保不超出白框且不小於舊版
+            fittedW = Math.min(options.maxBarWidth || 4.2, Math.max(0.5, Math.floor((targetW / (modules + 22)) * 100) / 100));
+            const maxSafeMargin = Math.floor((targetW - modules * fittedW) / 2);
+            computedMargin = Math.min(minMargin, Math.max(0, maxSafeMargin));
+          }
           const scale = Math.max(1, fittedW / barWidth);
           barWidth = fittedW;
           barHeight = Math.ceil(height * scale);
-          // 條碼寬加上左右白邊不可超出容器，白邊至少 28px
-          const maxSafeMargin = Math.floor((targetW - modules * barWidth) / 2);
-          quietMargin = Math.max(minMargin, Math.min(maxSafeMargin, Math.ceil(barWidth * 10) + 2));
+          quietMargin = computedMargin;
         }
       }
     }
