@@ -8,6 +8,12 @@
  * 4. 全面跳脫動態文字與驗證 photoUrl，使用頁內燈箱預覽照片，杜絕儲存型 XSS。
  */
 
+function presenterIcon(name, size = 18) {
+  return (typeof window !== 'undefined' && typeof window.nrIcon === 'function')
+    ? window.nrIcon(name, size)
+    : '';
+}
+
 function escapeHtmlSafe(str) {
   if (typeof window !== 'undefined' && window.app && typeof window.app.escapeHTML === 'function') {
     return window.app.escapeHTML(str);
@@ -52,6 +58,19 @@ class BarcodePresenter {
         this.requestWakeLock();
       }
     });
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      let resizeTimer = null;
+      window.addEventListener('resize', () => {
+        if (!this.currentCard) return;
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          if (this.isFullscreenOpen) this.openFullscreenBarcode();
+          else if (this.currentTab === 'barcode' && document.getElementById('card-detail-modal')?.classList.contains('active')) {
+            this.renderPresenterContent();
+          }
+        }, 120);
+      });
+    }
   }
 
   async requestWakeLock() {
@@ -82,9 +101,10 @@ class BarcodePresenter {
     }
 
     const normalizedFmt = normalizeBarcodeFormat(format);
-    const barWidth = options.width || 2.1;
-    // ISO/IEC 15417 要求左右 Quiet Zone 至少 10X (2.1 * 10 = 21 -> 設 24px 保留安全餘裕)
-    const quietMargin = Math.max(options.margin || 24, Math.ceil(barWidth * 10) + 2);
+    let barWidth = options.width || 2.1;
+    let barHeight = height;
+    // 左右白邊至少 28px (且滿足 ISO/IEC 15417 >= 10X Quiet Zone)
+    let quietMargin = Math.max(options.margin || 28, 28, Math.ceil(barWidth * 10) + 2);
 
     // QR Code 改用本地 qrcode-generator 產出標準向量 QR
     if (normalizedFmt === 'QR') {
@@ -122,11 +142,57 @@ class BarcodePresenter {
       return this._markBarcodeError(el, '條碼繪製元件尚未載入，請重新整理或改出示實體卡照片');
     }
 
+    // 依容器寬度重新計算原生模組寬與條高（不靠 CSS 拉寬或縮小），確保不小於舊版且左右白邊 >= 28px、不超出白框
+    if (options.fitWidth && typeof document !== 'undefined' && typeof document.createElementNS === 'function' && typeof el.getBoundingClientRect === 'function') {
+      const box = el.closest && options.boxSelector ? el.closest(options.boxSelector) : el.parentElement;
+      const boxWidth = box ? box.clientWidth : 0;
+      const targetW = boxWidth > 0 ? Math.min(boxWidth, options.maxWidth || boxWidth) : (options.maxWidth || 0);
+      if (targetW > 0) {
+        const probe = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        let probeFmt = normalizedFmt;
+        let modules = 0;
+        try {
+          JsBarcode(probe, cleanCode, { format: probeFmt, width: 1, height: 10, margin: 0, displayValue: false });
+          modules = parseFloat(probe.getAttribute('width')) || 0;
+        } catch (e) {
+          if (probeFmt !== 'CODE128') {
+            try {
+              probeFmt = 'CODE128';
+              JsBarcode(probe, cleanCode, { format: 'CODE128', width: 1, height: 10, margin: 0, displayValue: false });
+              modules = parseFloat(probe.getAttribute('width')) || 0;
+            } catch (e2) {}
+          }
+        }
+        if (modules > 0) {
+          const minMargin = Math.max(options.margin || 28, 28);
+          const availWith28 = targetW - minMargin * 2;
+          const wWith28 = availWith28 > 0 ? Math.floor((availWith28 / modules) * 100) / 100 : 0;
+          let fittedW;
+          let computedMargin;
+          if (wWith28 >= 1.8) {
+            // 一般長度條碼：維持左右白邊至少 28px
+            fittedW = Math.min(options.maxBarWidth || 4.2, wWith28);
+            const maxSafeMargin = Math.floor((targetW - modules * fittedW) / 2);
+            computedMargin = Math.max(minMargin, Math.min(maxSafeMargin, Math.ceil(fittedW * 10) + 2));
+          } else {
+            // 長碼在窄螢幕放不下 28px 白邊時：白邊可縮至 >= 10 個模組寬，確保不超出白框且不小於舊版
+            fittedW = Math.min(options.maxBarWidth || 4.2, Math.max(0.5, Math.floor((targetW / (modules + 22)) * 100) / 100));
+            const maxSafeMargin = Math.floor((targetW - modules * fittedW) / 2);
+            computedMargin = Math.min(minMargin, Math.max(0, maxSafeMargin));
+          }
+          const scale = Math.max(1, fittedW / barWidth);
+          barWidth = fittedW;
+          barHeight = Math.ceil(height * scale);
+          quietMargin = computedMargin;
+        }
+      }
+    }
+
     const baseOpts = {
       format: normalizedFmt,
       lineColor: '#000000',
       width: barWidth,
-      height,
+      height: barHeight,
       displayValue: false,
       margin: quietMargin,
       background: '#ffffff'
@@ -161,7 +227,7 @@ class BarcodePresenter {
           errBox.className = 'barcode-render-error';
           parent.insertBefore(errBox, svgEl.nextSibling);
         }
-        errBox.textContent = `⚠️ ${reason}`;
+        errBox.innerHTML = `${presenterIcon('alert', 16)}<span>${escapeHtmlSafe(reason)}</span>`;
       }
     }
     return { ok: false, error: reason };
@@ -210,8 +276,10 @@ class BarcodePresenter {
         itemActionPanel.style.display = 'block';
         const toggleBtn = document.getElementById('btn-toggle-item-redeem');
         if (toggleBtn) {
-          toggleBtn.textContent = card.isRedeemed ? '🔄 重新標記為【未使用】' : '🔘 標記此商品為【已使用】';
-          toggleBtn.className = `btn-redeem-action ${card.isRedeemed ? 'btn-redeemed-undo' : 'btn-redeemed-do'}`;
+          toggleBtn.innerHTML = card.isRedeemed
+            ? `${presenterIcon('refresh', 18)}<span>重新標記為「未使用」</span>`
+            : `${presenterIcon('check', 18)}<span>標記此商品為「已使用」</span>`;
+          toggleBtn.className = `nr-btn btn-redeem-action ${card.isRedeemed ? 'btn-redeemed-undo' : 'nr-btn-primary btn-redeemed-do'}`;
         }
       }
     } else {
@@ -226,13 +294,33 @@ class BarcodePresenter {
       if (faceEl) faceEl.textContent = card.faceValue;
     }
 
+    const unrecordedEl = document.getElementById('modal-card-unrecorded');
+    if (unrecordedEl) {
+      const missing = (!isItem && typeof countUnrecordedUses === 'function') ? countUnrecordedUses(card) : 0;
+      unrecordedEl.hidden = missing === 0;
+      unrecordedEl.textContent = missing > 0 ? `最多剩・有 ${missing} 次沒記（按「改餘額」填正確數字就會歸零）` : '';
+    }
+
+    const datesEl = document.getElementById('modal-card-dates');
+    if (datesEl) {
+      const text = typeof walletDatesText === 'function' ? walletDatesText(card) : '';
+      datesEl.textContent = text;
+      datesEl.hidden = !text;
+    }
+
     this.renderPresenterContent();
+    if (typeof window !== 'undefined' && window.walletView && typeof window.walletView.renderPrompt === 'function') {
+      window.walletView.renderPrompt(card.id);
+    }
+    this.renderUsageList(card);
     this.renderHistoryList(card.history || []);
 
     const spendInput = document.getElementById('quick-spend-input');
     if (spendInput) spendInput.value = '';
 
     modal.classList.add('active');
+    const sheet = modal.querySelector && modal.querySelector('.sheet-content');
+    if (sheet) sheet.scrollTop = 0;
     document.body.style.overflow = 'hidden';
   }
 
@@ -259,7 +347,7 @@ class BarcodePresenter {
     this.currentCard = updated;
     this.openModal(updated.id);
     window.app?.refreshUI();
-    window.app?.showToast(updated.isRedeemed ? '✅ 已標記為【已使用】' : '↩️ 已恢復為【未使用】', 'info');
+    window.app?.showToast(updated.isRedeemed ? '已標記為「已使用」' : '已恢復為「未使用」', 'info');
   }
 
   switchTab(tab) {
@@ -281,10 +369,10 @@ class BarcodePresenter {
     const tabHtml = `
       <div class="presenter-tab-switch">
         <button type="button" class="presenter-tab-btn ${this.currentTab === 'barcode' ? 'active' : ''}" data-presenter-tab="barcode">
-          📊 數位條碼
+          ${presenterIcon('barcode', 18)}<span>數位條碼</span>
         </button>
         <button type="button" class="presenter-tab-btn ${this.currentTab === 'photo' ? 'active' : ''}" data-presenter-tab="photo">
-          📷 實體卡照片 ${hasPhoto ? '✔' : ''}
+          ${presenterIcon('photo', 18)}<span>實體卡照片</span>${hasPhoto ? presenterIcon('check', 16) : ''}
         </button>
       </div>
     `;
@@ -294,11 +382,11 @@ class BarcodePresenter {
         container.innerHTML = `
           ${tabHtml}
           <div class="card-photo-wrapper">
-            <img class="card-real-photo" id="modal-real-photo-img" alt="商品卡照片" style="cursor: zoom-in;">
+            <img class="card-real-photo" id="modal-real-photo-img" alt="商品卡照片">
           </div>
           <div class="photo-action-row">
-            <label class="btn-retake-photo" style="cursor: pointer;">
-              🔄 重拍/更換照片
+            <label class="nr-btn btn-retake-photo">
+              ${presenterIcon('refresh', 18)}<span>重拍／更換照片</span>
               <input type="file" accept="image/*" capture="environment" style="display:none;" id="input-retake-photo">
             </label>
           </div>
@@ -316,10 +404,10 @@ class BarcodePresenter {
         container.innerHTML = `
           ${tabHtml}
           <div class="card-photo-empty">
-            <div style="font-size: 32px; margin-bottom: 8px;">📷</div>
-            <div style="font-size: 13px; color: #64748b; margin-bottom: 12px;">尚未拍攝此卡片的實體照片</div>
-            <label class="btn-primary" style="cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
-              📸 立即拍照存入
+            <div class="card-photo-empty-icon" aria-hidden="true">${presenterIcon('camera', 32)}</div>
+            <div class="card-photo-empty-text">尚未拍攝此卡片的實體照片</div>
+            <label class="nr-btn nr-btn-primary btn-primary">
+              ${presenterIcon('camera', 18)}<span>立即拍照存入</span>
               <input type="file" accept="image/*" capture="environment" style="display:none;" id="input-first-photo">
             </label>
           </div>
@@ -334,6 +422,9 @@ class BarcodePresenter {
       const escCode2 = escapeHtmlSafe(this.formatCardCode(code2));
       const isQR = normalizeBarcodeFormat(card.format) === 'QR';
       const svgClass = isQR ? 'clean-svg clean-svg-qr' : 'clean-svg';
+      const brightnessTipHtml = showBrightnessTip
+        ? `<span class="barcode-tip-inline">${presenterIcon('sun', 16)}<span>結帳請調高螢幕亮度</span></span>`
+        : '<span></span>';
 
       if (code2) {
         container.innerHTML = `
@@ -341,7 +432,7 @@ class BarcodePresenter {
           <div class="clean-barcode-card" id="clean-barcode-tap-target" title="點擊放大全螢幕純白出示">
             <div class="clean-barcode-row">
               <svg id="modal-barcode-svg-1" class="${svgClass}"></svg>
-              <div class="clean-digits">${escCode1}</div>
+              <div class="clean-digits nr-num">${escCode1}</div>
             </div>
             <div class="clean-barcode-sep"></div>
             <div class="clean-barcode-row">
@@ -349,14 +440,14 @@ class BarcodePresenter {
               <div class="clean-digits">${escCode2}</div>
             </div>
             <div class="clean-barcode-footer">
-              ${showBrightnessTip ? '<span>☀️ 結帳請調高螢幕亮度</span>' : '<span></span>'}
-              <button type="button" class="btn-fullscreen-barcode" id="btn-open-fullscreen-barcode">⛶ 全螢幕出示</button>
+              ${brightnessTipHtml}
+              <button type="button" class="btn-fullscreen-barcode" id="btn-open-fullscreen-barcode">${presenterIcon('expand', 16)}<span>全螢幕出示</span></button>
             </div>
           </div>
         `;
         setTimeout(() => {
-          this.renderBarcode('#modal-barcode-svg-1', code1, card.format, 64);
-          this.renderBarcode('#modal-barcode-svg-2', code2, 'CODE128', 60);
+          this.renderBarcode('#modal-barcode-svg-1', code1, card.format, 64, { fitWidth: true, maxWidth: 360, boxSelector: '.clean-barcode-card' });
+          this.renderBarcode('#modal-barcode-svg-2', code2, 'CODE128', 62, { fitWidth: true, maxWidth: 360, boxSelector: '.clean-barcode-card' });
         }, 20);
       } else {
         container.innerHTML = `
@@ -364,16 +455,16 @@ class BarcodePresenter {
           <div class="clean-barcode-card" id="clean-barcode-tap-target" title="點擊放大全螢幕純白出示">
             <div class="clean-barcode-row">
               <svg id="modal-barcode-svg-single" class="${svgClass}"></svg>
-              <div class="clean-digits">${escCode1}</div>
+              <div class="clean-digits nr-num">${escCode1}</div>
             </div>
             <div class="clean-barcode-footer">
-              ${showBrightnessTip ? '<span>☀️ 結帳請調高螢幕亮度</span>' : '<span></span>'}
-              <button type="button" class="btn-fullscreen-barcode" id="btn-open-fullscreen-barcode">⛶ 全螢幕出示</button>
+              ${brightnessTipHtml}
+              <button type="button" class="btn-fullscreen-barcode" id="btn-open-fullscreen-barcode">${presenterIcon('expand', 16)}<span>全螢幕出示</span></button>
             </div>
           </div>
         `;
         setTimeout(() => {
-          this.renderBarcode('#modal-barcode-svg-single', code1, card.format, 82);
+          this.renderBarcode('#modal-barcode-svg-single', code1, card.format, 82, { fitWidth: true, maxWidth: 360, boxSelector: '.clean-barcode-card' });
         }, 20);
       }
 
@@ -434,10 +525,10 @@ class BarcodePresenter {
 
     setTimeout(() => {
       if (code2) {
-        this.renderBarcode('#fs-barcode-svg-1', code1, card.format, 90, { width: 2.4, margin: 28 });
-        this.renderBarcode('#fs-barcode-svg-2', code2, 'CODE128', 84, { width: 2.4, margin: 28 });
+        this.renderBarcode('#fs-barcode-svg-1', code1, card.format, 94, { width: 2.4, margin: 28, fitWidth: true, maxWidth: 516, boxSelector: '.fs-barcode-body' });
+        this.renderBarcode('#fs-barcode-svg-2', code2, 'CODE128', 88, { width: 2.4, margin: 28, fitWidth: true, maxWidth: 516, boxSelector: '.fs-barcode-body' });
       } else {
-        this.renderBarcode('#fs-barcode-svg-single', code1, card.format, 108, { width: 2.4, margin: 28 });
+        this.renderBarcode('#fs-barcode-svg-single', code1, card.format, 108, { width: 2.4, margin: 28, fitWidth: true, maxWidth: 516, boxSelector: '.fs-barcode-body' });
       }
     }, 20);
   }
@@ -557,17 +648,58 @@ class BarcodePresenter {
       return `
         <div class="history-item">
           <div class="history-left">
-            <span class="history-icon ${isDeduct ? 'icon-deduct' : 'icon-edit'}">
-              ${isDeduct ? '🛒' : '✏️'}
+            <span class="history-icon ${isDeduct ? 'icon-deduct' : 'icon-edit'}" aria-hidden="true">
+              ${isDeduct ? presenterIcon('cart', 16) : presenterIcon('pencil', 16)}
             </span>
             <div>
               <div class="history-note">${safeNote}</div>
-              <div class="history-time">${escapeHtmlSafe(timeStr)}</div>
+              <div class="history-time nr-num">${escapeHtmlSafe(timeStr)}</div>
             </div>
           </div>
-          <div class="history-right">
+          <div class="history-right nr-num">
             ${amountText ? `<div class="history-amount ${isDeduct ? 'amount-minus' : 'amount-neutral'}">${escapeHtmlSafe(amountText)}</div>` : ''}
             <div class="history-balance">餘額 $${escapeHtmlSafe(h.balanceAfter ?? 0)}</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // 使用紀錄：結帳畫面自動記下的「可能用過」與補記結果 (新的在上)
+  renderUsageList(card) {
+    const section = document.getElementById('modal-usage-section');
+    const container = document.getElementById('modal-usage-list');
+    if (!container) return;
+    const usage = Array.isArray(card && card.usage) ? [...card.usage].reverse() : [];
+    if (section) section.style.display = (card && card.cardType === 'item') ? 'none' : '';
+    if (usage.length === 0) {
+      container.innerHTML = '<div class="empty-history">還沒有使用紀錄（結帳畫面出示條碼約 5 秒會自動記下）</div>';
+      return;
+    }
+    const labels = {
+      pending: ['可能用過・還沒記金額', 'icon-edit'],
+      paid: ['已記', 'icon-deduct'],
+      none: ['沒刷', 'icon-edit'],
+      unknown: ['不記得金額', 'icon-edit'],
+      skipped: ['略過沒記', 'icon-edit'],
+      settled: ['已用核對餘額結清', 'icon-edit']
+    };
+    container.innerHTML = usage.slice(0, 30).map(ev => {
+      const d = new Date(ev.at);
+      const timeStr = Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      const [label, icon] = labels[ev.status] || labels.unknown;
+      const note = ev.merged ? `${label}（另一台裝置記的）` : label;
+      return `
+        <div class="history-item">
+          <div class="history-left">
+            <span class="history-icon ${icon}" aria-hidden="true">${ev.status === 'paid' ? presenterIcon('cart', 16) : presenterIcon('clock', 16)}</span>
+            <div>
+              <div class="history-note">${escapeHtmlSafe(note)}</div>
+              <div class="history-time nr-num">${escapeHtmlSafe(timeStr)}</div>
+            </div>
+          </div>
+          <div class="history-right nr-num">
+            ${ev.status === 'paid' ? `<div class="history-amount amount-minus">-$${escapeHtmlSafe(ev.amount ?? 0)}</div>` : ''}
           </div>
         </div>
       `;
@@ -614,11 +746,8 @@ class BarcodePresenter {
       return;
     }
 
-    const updated = await window.cardStorage.updateCard(this.currentCard.id, {
-      balance: val,
-      historyType: 'edit',
-      historyNote: `手動更新餘額為 $${val}`
-    });
+    // 直接改成正確數字：之前沒記的次數一併歸零
+    const updated = await window.cardStorage.setVerifiedBalance(this.currentCard.id, val);
 
     this.currentCard = updated;
     this.openModal(updated.id);

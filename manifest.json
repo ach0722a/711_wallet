@@ -4,8 +4,8 @@
   "description": "極速批次掃描 7-11 商品卡條碼、餘額管理與店員刷卡出示工具",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#008148",
+  "background_color": "#0E141B",
+  "theme_color": "#0E141B",
   "orientation": "portrait-primary",
   "icons": [
     {

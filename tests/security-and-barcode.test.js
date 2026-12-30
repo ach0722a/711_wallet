@@ -110,6 +110,59 @@ test('renderBarcode never draws fake fallback stripes when JsBarcode is missing 
   assert.ok((calls[0].opts.margin || 0) >= 20, 'CODE128/1D quiet zone margin must be >= 20px (>= 10X)');
 });
 
+test('renderBarcode fitWidth keeps long 20-char codes inside narrow 344px containers with >= 10X quiet zone', () => {
+  const rendered = [];
+  const fakeJsBarcode = (svg, text, opts) => {
+    // 20-char CODE128B has ~255 modules
+    const modules = text.length * 11 + 35;
+    const totalW = modules * opts.width + (opts.margin || 0) * 2;
+    svg.setAttribute('width', `${totalW}px`);
+    svg.setAttribute('height', `${opts.height + (opts.margin || 0) * 2}px`);
+    if (opts.margin > 0) rendered.push({ text, opts, modules, totalW });
+  };
+  const { presenter, sandbox } = loadBarcodeView({ JsBarcode: fakeJsBarcode });
+  sandbox.document.createElementNS = () => ({
+    attributes: {},
+    setAttribute(k, v) { this.attributes[k] = v; },
+    getAttribute(k) { return this.attributes[k]; }
+  });
+  const makeBoxSvg = (boxWidth) => ({
+    innerHTML: '',
+    attributes: {},
+    style: {},
+    parentElement: { clientWidth: boxWidth },
+    closest: () => ({ clientWidth: boxWidth }),
+    getBoundingClientRect: () => ({ width: boxWidth }),
+    setAttribute(k, v) { this.attributes[k] = v; },
+    getAttribute(k) { return this.attributes[k]; }
+  });
+
+  // 344px screen: detail box ~304px, wallet box ~320px, fullscreen ~328px
+  for (const boxW of [304, 320, 328]) {
+    const svg = makeBoxSvg(boxW);
+    const res = presenter.renderBarcode(svg, 'ABCD1234EFGH5678IJKL', 'CODE128', 70, { fitWidth: true, maxWidth: 472, boxSelector: '.box' });
+    assert.equal(res.ok, true);
+    const last = rendered[rendered.length - 1];
+    assert.ok(last.totalW <= boxW, `totalW ${last.totalW} must not exceed container ${boxW}`);
+    assert.ok(last.opts.margin >= last.opts.width * 10, `quiet margin ${last.opts.margin} must be >= 10X (${last.opts.width * 10})`);
+    assert.ok(last.opts.width >= 1.0, `module width ${last.opts.width} must stay >= 789f3cf`);
+  }
+
+  // Normal 16-digit code (~123 modules) still keeps >= 28px quiet zone
+  const normalSvg = makeBoxSvg(320);
+  const fake16 = (svg, text, opts) => {
+    const modules = 123;
+    const totalW = modules * opts.width + (opts.margin || 0) * 2;
+    svg.setAttribute('width', `${totalW}px`);
+    if (opts.margin > 0) rendered.push({ text, opts, modules, totalW });
+  };
+  sandbox.JsBarcode = fake16;
+  presenter.renderBarcode(normalSvg, '9999000011112222', 'CODE128', 70, { fitWidth: true, maxWidth: 472, boxSelector: '.box' });
+  const norm = rendered[rendered.length - 1];
+  assert.ok(norm.totalW <= 320);
+  assert.ok(norm.opts.margin >= 28, 'normal length code must keep >= 28px quiet zone');
+});
+
 test('index.html and sw.js have no external CDN barcode dependencies and cache local vendor libs', () => {
   const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const swJs = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');

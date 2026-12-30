@@ -6,7 +6,7 @@
   <title>7-11 商品卡皮夾 - 極速批次掃描與餘額管理</title>
   
   <!-- PWA & Mobile Meta Tags -->
-  <meta name="theme-color" content="#008148">
+  <meta name="theme-color" content="#0E141B">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="7-11卡夾">
@@ -20,7 +20,7 @@
   <script src="vendor/qrcode.min.js"></script>
 
   <!-- 應用樣式表 -->
-  <link rel="stylesheet" href="css/style.css?v=19.0">
+  <link rel="stylesheet" href="css/style.css?v=21.0">
 </head>
 <body>
 
@@ -28,18 +28,11 @@
   <header class="app-header">
     <div class="header-inner">
       <div class="brand-container">
-        <span class="brand-logo-badge">7-11</span>
-        <h1 class="brand-title">商品卡<span>皮夾</span></h1>
+        <h1 class="brand-title">商品卡皮夾</h1>
       </div>
       <div class="header-actions">
-        <button class="btn-icon-header" id="btn-open-repair" title="條碼修復與圖像還原工具">
-          🛠️
-        </button>
-        <button class="btn-icon-header" id="btn-open-backup" title="資料備份與管理">
-          💾
-        </button>
-        <button class="btn-icon-header" id="btn-open-settings" title="設定 (通路品牌 / 雲端同步)">
-          ⚙️
+        <button type="button" class="nr-icon-btn btn-icon-header btn-menu-header" id="btn-open-menu" title="選單：卡片列表、加卡、備份、設定" aria-label="開啟選單" aria-haspopup="dialog">
+          <svg class="nr-ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
         </button>
       </div>
     </div>
@@ -47,16 +40,65 @@
 
   <!-- 主視圖內容區 -->
   <main class="main-content">
-    
-    <!-- 頂部資產總覽儀表板 -->
-    <section class="dashboard-card">
-      <div class="dashboard-hero">
-        <div>
-          <div class="hero-label">總可用餘額</div>
-          <div class="hero-balance" id="stat-total-balance">$0</div>
-        </div>
+
+    <!-- =====================================================================
+         結帳畫面 (打開 App 預設顯示)：正在用的那張卡的大條碼，左右滑換卡
+         ===================================================================== -->
+    <section class="wallet-view" id="wallet-view" aria-label="結帳條碼">
+      <div class="wallet-stage" id="wallet-stage">
+        <!-- 由 wallet-view.js 動態渲染 -->
       </div>
-      <div class="hero-sub-stats">
+
+      <div class="wallet-nav" id="wallet-nav" hidden>
+        <button type="button" class="nr-icon-btn wallet-nav-btn" id="btn-wallet-prev" aria-label="上一張">
+          <svg class="nr-ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <div class="wallet-dots" id="wallet-dots" aria-live="polite"></div>
+        <button type="button" class="nr-icon-btn wallet-nav-btn" id="btn-wallet-next" aria-label="下一張">
+          <svg class="nr-ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+      </div>
+
+      <!-- 沒有任何卡時直接引導加卡 -->
+      <div class="wallet-empty" id="wallet-empty" hidden>
+        <div class="empty-icon" aria-hidden="true">
+          <svg class="nr-ic" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>
+        </div>
+        <div class="empty-title" id="wallet-empty-title">還沒有卡片，先加第一張</div>
+        <div class="empty-desc" id="wallet-empty-desc">對準卡片背面的條碼，自動讀卡號與檢核碼</div>
+        <div class="wallet-empty-actions">
+          <button type="button" class="nr-btn nr-btn-primary btn-scan-main" data-action="wallet-scan">
+            <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>
+            <span>掃描加卡</span>
+          </button>
+          <button type="button" class="nr-btn btn-manual-main" data-action="wallet-manual">
+            <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <span>手動輸入</span>
+          </button>
+        </div>
+        <button type="button" class="btn-link" id="btn-wallet-empty-list" data-action="wallet-list" hidden>看全部卡片</button>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         卡片列表 (從選單開啟)：統計、搜尋、篩選
+         ===================================================================== -->
+    <section class="list-view" id="list-view" aria-label="全部卡片" hidden>
+    <div class="list-view-header">
+      <button type="button" class="btn-link list-back-btn" id="btn-back-to-wallet">
+        <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        <span>回結帳畫面</span>
+      </button>
+      <h2 class="list-view-title">全部卡片</h2>
+    </div>
+
+    <!-- 頂部資產總覽儀表板 -->
+    <section class="nr-card dashboard-card">
+      <div class="dashboard-hero">
+        <div class="hero-label">總可用餘額</div>
+        <div class="hero-balance nr-num" id="stat-total-balance">$0</div>
+      </div>
+      <div class="hero-sub-stats nr-num">
         <div class="sub-stat-item">
           <div class="sub-stat-value" id="stat-total-count">0</div>
           <div class="sub-stat-label">總卡數</div>
@@ -80,26 +122,33 @@
     <section class="controls-section">
       <div class="search-row">
         <div class="search-wrapper">
-          <span class="search-icon">🔍</span>
-          <input type="text" class="search-input" id="search-input" placeholder="搜尋條碼末碼或卡片/商品名稱..." autocomplete="off">
+          <span class="search-icon" aria-hidden="true">
+            <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+          </span>
+          <input type="text" class="nr-input search-input" id="search-input" placeholder="搜尋末碼或名稱" autocomplete="off">
         </div>
-        <select class="sort-select" id="sort-select">
-          <option value="newest">最新更新</option>
-          <option value="balance-desc">餘額多 ➔ 少</option>
-          <option value="balance-asc">餘額少 ➔ 多</option>
-          <option value="facevalue">面額大 ➔ 小</option>
-        </select>
+        <div class="sort-wrapper">
+          <span class="sort-icon" aria-hidden="true">
+            <svg class="nr-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg>
+          </span>
+          <select class="nr-input sort-select" id="sort-select" aria-label="排序方式">
+            <option value="newest">最新更新</option>
+            <option value="balance-desc">餘額多 → 少</option>
+            <option value="balance-asc">餘額少 → 多</option>
+            <option value="facevalue">面額大 → 小</option>
+          </select>
+        </div>
       </div>
 
       <!-- 通路分流標籤 (依設定中的品牌動態渲染，只有一個品牌時自動隱藏) -->
       <div class="brand-tabs" id="brand-tabs"></div>
 
       <div class="filter-tabs">
-        <button class="filter-tab active" data-filter="all">全部</button>
-        <button class="filter-tab" data-filter="money">💰 金額卡</button>
-        <button class="filter-tab" data-filter="item">🎁 商品券</button>
-        <button class="filter-tab" data-filter="active">使用中</button>
-        <button class="filter-tab" data-filter="depleted">已用完</button>
+        <button type="button" class="nr-pill filter-tab active" data-filter="all">全部</button>
+        <button type="button" class="nr-pill filter-tab" data-filter="money">金額卡</button>
+        <button type="button" class="nr-pill filter-tab" data-filter="item">商品券</button>
+        <button type="button" class="nr-pill filter-tab" data-filter="active">使用中</button>
+        <button type="button" class="nr-pill filter-tab" data-filter="depleted">已用完</button>
       </div>
     </section>
 
@@ -107,17 +156,56 @@
     <section class="cards-grid" id="cards-grid">
       <!-- 由 app.js 動態渲染 -->
     </section>
+    </section>
 
   </main>
 
-  <!-- 底部常駐懸浮快捷鍵 -->
-  <footer class="bottom-dock">
-    <div class="dock-inner">
-      <button class="btn-scan-main" id="btn-start-scan">
-        <span>⚡ 連續極速掃描</span>
+  <!-- 選單：原本首頁的列表、搜尋、統計、修復、備份、設定都收在這裡 -->
+  <div class="modal-overlay app-menu-overlay" id="app-menu" role="dialog" aria-modal="true" aria-label="選單">
+    <div class="app-menu-sheet">
+      <div class="app-menu-head">
+        <h2 class="backup-title nr-modal-title">選單</h2>
+        <button type="button" class="nr-icon-btn btn-close-sheet" id="btn-close-menu" aria-label="關閉選單">
+          <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <button type="button" class="app-menu-item" id="btn-menu-list">
+        <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+        <span class="app-menu-text"><span>全部卡片</span><small>搜尋・篩選・統計</small></span>
       </button>
-      <button class="btn-manual-main" id="btn-manual-add">
-        ➕ 手動輸入
+      <button type="button" class="app-menu-item" id="btn-menu-scan">
+        <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>
+        <span class="app-menu-text"><span>掃描加卡</span></span>
+      </button>
+      <button type="button" class="app-menu-item" id="btn-menu-manual">
+        <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span class="app-menu-text"><span>手動加卡</span></span>
+      </button>
+      <button type="button" class="app-menu-item" id="btn-open-repair">
+        <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+        <span class="app-menu-text"><span>條碼修復</span></span>
+      </button>
+      <button type="button" class="app-menu-item" id="btn-open-backup">
+        <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+        <span class="app-menu-text"><span>備份與匯入</span></span>
+      </button>
+      <button type="button" class="app-menu-item" id="btn-open-settings">
+        <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span class="app-menu-text"><span>設定</span><small>通路・主題・雲端同步</small></span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 底部常駐懸浮快捷鍵 -->
+  <footer class="bottom-dock" id="bottom-dock">
+    <div class="dock-inner">
+      <button type="button" class="nr-btn nr-btn-primary btn-scan-main" id="btn-start-scan">
+        <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg>
+        <span>連續掃描加卡</span>
+      </button>
+      <button type="button" class="nr-btn btn-manual-main" id="btn-manual-add">
+        <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span>手動輸入</span>
       </button>
     </div>
   </footer>
@@ -128,24 +216,24 @@
   <div class="modal-overlay" id="scanner-modal">
     <!-- 頂部控制列、模式切換與即時計數 HUD -->
     <div class="scanner-top-bar">
-      <div class="scanner-badge-hud">
-        <span>🎯 已連掃：</span>
+      <div class="scanner-badge-hud nr-num">
+        <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>
+        <span>已連掃：</span>
         <span id="scanner-live-count">0</span>
         <span>張</span>
       </div>
 
-      <div class="mode-toggle-group">
-        <button class="mode-toggle-btn active" data-mode="dual">雙段條碼</button>
-        <button class="mode-toggle-btn" data-mode="single">單段條碼</button>
-      </div>
-
       <div class="scanner-tool-actions">
-        <button type="button" class="btn-scanner-tool" id="btn-torch" title="手電筒補光" aria-label="手電筒補光">💡</button>
-        <label class="btn-scanner-tool" title="從相簿批次選取照片辨識" aria-label="從相簿批次選取照片辨識" style="cursor: pointer;">
-          🖼️
+        <button type="button" class="nr-icon-btn btn-scanner-tool" id="btn-torch" title="手電筒補光" aria-label="手電筒補光">
+          <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>
+        </button>
+        <label class="nr-icon-btn btn-scanner-tool" title="從相簿批次選取照片辨識" aria-label="從相簿批次選取照片辨識">
+          <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 15l-5-5-7 7"/></svg>
           <input type="file" id="input-photo-upload" accept="image/*" multiple style="display: none;">
         </label>
-        <button type="button" class="btn-scanner-tool" id="btn-close-scanner" title="結束掃描" aria-label="結束掃描">✕</button>
+        <button type="button" class="nr-icon-btn btn-scanner-tool" id="btn-close-scanner" title="結束掃描" aria-label="結束掃描">
+          <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
       </div>
     </div>
 
@@ -155,7 +243,7 @@
         <span class="pill-dot">1</span>
         <span>純數字卡號</span>
       </div>
-      <div class="step-arrow">➔</div>
+      <div class="step-arrow" aria-hidden="true">→</div>
       <div class="step-badge-pill" id="step-pill-2">
         <span class="pill-dot">2</span>
         <span>檢核碼</span>
@@ -164,7 +252,7 @@
 
     <!-- 雙段條碼動態提示文字與略過／重設按鈕 -->
     <div class="scanner-step-banner">
-      <span class="step-hint-text" id="scanner-step-hint">⚡ 對準卡片背面，同框連讀兩次自動入庫</span>
+      <span class="step-hint-text" id="scanner-step-hint">對準卡片背面，同框連讀兩次自動入庫</span>
       <div class="scanner-step-actions">
         <button type="button" class="btn-skip-step2" id="btn-skip-step2" style="display: none;">略過第二段</button>
         <button type="button" class="btn-skip-step2" id="btn-reset-scan-pair" style="display: none;">重設</button>
@@ -174,32 +262,49 @@
     <!-- 分開掃描明確配對確認條 (僅在分開掃描湊齊兩段時顯示) -->
     <div class="scanner-pair-confirm" id="scanner-pair-confirm" style="display: none;">
       <div class="pair-confirm-info">
-        <div class="pair-confirm-title">⚠️ 請確認以下兩段屬於同一張卡片：</div>
+        <div class="pair-confirm-title">
+          <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+          <span>請確認以下兩段屬於同一張卡片：</span>
+        </div>
         <div class="pair-confirm-codes">
           <span>卡號：<strong id="pair-confirm-code1"></strong></span>
           <span>檢核碼：<strong id="pair-confirm-code2"></strong></span>
         </div>
       </div>
       <div class="pair-confirm-actions">
-        <button type="button" class="btn-pair-cancel" id="btn-cancel-scan-pair">重掃</button>
-        <button type="button" class="btn-pair-ok" id="btn-confirm-scan-pair">✅ 確認存入</button>
+        <button type="button" class="nr-btn btn-pair-cancel" id="btn-cancel-scan-pair">重掃</button>
+        <button type="button" class="nr-btn nr-btn-primary btn-pair-ok" id="btn-confirm-scan-pair">
+          <svg class="nr-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>
+          <span>確認存入</span>
+        </button>
       </div>
     </div>
 
-    <!-- 掃描通路選擇 (品牌與檢查規則請到 ⚙️ 設定調整) -->
-    <div class="preset-selector-bar">
-      <span class="preset-title">掃描通路:</span>
-      <select class="scanner-brand-select" id="scanner-brand-select"></select>
-    </div>
+    <!-- 通路與單雙段會依讀到的條碼自動判斷；判斷不了才需要手動改 -->
+    <details class="scanner-advanced" id="scanner-advanced">
+      <summary>通路：<span id="scanner-brand-summary">7-11 雙段</span>（自動判斷，點此手動改）</summary>
+      <div class="preset-selector-bar">
+        <span class="preset-title">掃描通路：</span>
+        <select class="nr-input scanner-brand-select" id="scanner-brand-select"></select>
+      </div>
+      <div class="mode-toggle-group">
+        <button type="button" class="mode-toggle-btn active" data-mode="dual">雙段條碼</button>
+        <button type="button" class="mode-toggle-btn" data-mode="single">單段條碼</button>
+      </div>
+    </details>
 
-    <!-- 預設面額選擇列 (掃描當下自動套用) -->
-    <div class="preset-selector-bar">
-      <span class="preset-title">預設類型:</span>
-      <button class="preset-pill active" data-value="100">$100卡</button>
-      <button class="preset-pill" data-value="50">$50卡</button>
-      <button class="preset-pill" data-value="200">$200卡</button>
-      <button class="preset-pill" data-value="item">🎁 商品券</button>
-      <button class="preset-pill" data-value="custom">自訂</button>
+    <!-- 讀到新卡後才問面額 (條碼裡沒有面額) -->
+    <div class="scanner-face-ask" id="scanner-face-ask" hidden>
+      <div class="face-ask-title">這張卡面額多少？<span id="face-ask-code"></span></div>
+      <div class="face-ask-chips" id="face-ask-chips"></div>
+      <div class="face-ask-custom-row">
+        <input type="number" min="1" step="1" inputmode="numeric" class="nr-input spend-input" id="face-ask-custom" placeholder="其他金額">
+        <button type="button" class="nr-btn nr-btn-primary btn-primary" id="btn-face-ask-custom">確定</button>
+      </div>
+      <div class="face-ask-foot">
+        <label class="settings-check"><input type="checkbox" id="face-ask-remember"> <span>這次接下來的卡都一樣，不再問</span></label>
+        <button type="button" class="nr-btn btn-pair-cancel" id="btn-face-ask-cancel">不存這張</button>
+      </div>
     </div>
 
     <!-- 相機視窗與狹窄長條動態瞄準框 (一次只抓一條碼) -->
@@ -207,7 +312,7 @@
       <div id="scanner-reader"></div>
       <div class="scanner-reticle-box reticle-step-1" id="scanner-reticle">
         <div class="scanner-laser-line"></div>
-        <div class="reticle-label" id="reticle-label">請對準【上方卡號】</div>
+        <div class="reticle-label" id="reticle-label">請對準上方卡號</div>
       </div>
     </div>
 
@@ -232,11 +337,17 @@
         <div>
           <div class="sheet-title-row">
             <h2 class="sheet-card-title" id="modal-card-name">7-11 商品卡</h2>
-            <button class="btn-edit-title-pencil" id="btn-rename-card" onclick="window.barcodePresenter.promptRename()" title="修改名稱">✏️ 改名</button>
+            <button type="button" class="btn-edit-title-pencil" id="btn-rename-card" onclick="window.barcodePresenter.promptRename()" title="修改名稱">
+              <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>
+              <span>改名</span>
+            </button>
           </div>
           <span class="status-badge" id="modal-card-status-badge">使用中</span>
+          <div class="card-dates-line nr-num" id="modal-card-dates"></div>
         </div>
-        <button class="btn-close-sheet" id="btn-close-detail">✕</button>
+        <button type="button" class="nr-icon-btn btn-close-sheet" id="btn-close-detail" aria-label="關閉詳情">
+          <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
       </div>
 
       <!-- 店員出示模式專區 (高對比純白卡片，支援雙段條碼動態渲染) -->
@@ -247,39 +358,62 @@
       <!-- 金額卡專用：餘額與手動修改面板 -->
       <div class="balance-editor-panel" id="modal-balance-panel">
         <div class="editor-row">
-          <div>
-            <span class="editor-label">目前剩餘餘額 (面額 $<span id="modal-card-facevalue">100</span>)</span>
-            <div class="editor-val">$<span id="modal-card-balance">0</span></div>
+          <div class="editor-info">
+            <span class="editor-label nr-num">目前剩餘餘額（面額 $<span id="modal-card-facevalue">100</span>）</span>
+            <div class="editor-val nr-num">$<span id="modal-card-balance">0</span></div>
+            <div class="editor-unrecorded" id="modal-card-unrecorded" hidden></div>
           </div>
-          <button class="btn-edit-pencil" id="btn-edit-balance-direct">✏️ 改餘額</button>
+          <button type="button" class="nr-btn btn-edit-pencil" id="btn-edit-balance-direct">
+            <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>
+            <span>改餘額</span>
+          </button>
         </div>
       </div>
 
       <!-- 商品券專用：兌換標記操作面板 -->
       <div class="item-redeem-panel" id="modal-item-action-panel" style="display: none;">
-        <button class="btn-redeem-action" id="btn-toggle-item-redeem" onclick="window.barcodePresenter.toggleCurrentItemRedeem()">
-          🔘 標記此商品為【已使用】
+        <button type="button" class="nr-btn nr-btn-primary btn-redeem-action" id="btn-toggle-item-redeem" onclick="window.barcodePresenter.toggleCurrentItemRedeem()">
+          <svg class="nr-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>
+          <span>標記此商品為「已使用」</span>
         </button>
       </div>
 
       <!-- 金額卡專用：快捷消費扣款計算機 -->
       <div class="deduct-calculator-box" id="modal-deduct-calculator">
-        <div class="section-subtitle">🛒 快速結帳扣款 (消費自動扣減)</div>
+        <div class="section-subtitle">
+          <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1"/><circle cx="20" cy="20" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+          <span>快速結帳扣款（消費自動扣減）</span>
+        </div>
         <div class="quick-spend-chips">
-          <button class="btn-quick-spend" data-amount="10">-$10</button>
-          <button class="btn-quick-spend" data-amount="20">-$20</button>
-          <button class="btn-quick-spend" data-amount="35">-$35</button>
-          <button class="btn-quick-spend" data-amount="50">-$50</button>
+          <button type="button" class="btn-quick-spend nr-num" data-amount="10">-$10</button>
+          <button type="button" class="btn-quick-spend nr-num" data-amount="20">-$20</button>
+          <button type="button" class="btn-quick-spend nr-num" data-amount="35">-$35</button>
+          <button type="button" class="btn-quick-spend nr-num" data-amount="50">-$50</button>
         </div>
         <div class="spend-input-row">
-          <input type="number" min="1" step="1" inputmode="numeric" class="spend-input" id="quick-spend-input" placeholder="輸入本次消費金額 (元)...">
-          <button class="btn-confirm-deduct" id="btn-custom-deduct">確認扣款</button>
+          <input type="number" min="1" step="1" inputmode="numeric" class="nr-input spend-input" id="quick-spend-input" placeholder="輸入本次消費金額 (元)...">
+          <button type="button" class="nr-btn nr-btn-primary btn-confirm-deduct" id="btn-custom-deduct">確認扣款</button>
         </div>
+      </div>
+
+      <!-- 事後補記 (從結帳畫面移入詳情・紀錄，不主動跳出打斷結帳) -->
+      <div class="usage-prompt" id="usage-prompt" role="region" aria-live="polite" hidden></div>
+
+      <!-- 使用紀錄 (結帳畫面自動記下的「可能用過」與補記結果) -->
+      <div class="history-section" id="modal-usage-section">
+        <div class="section-subtitle">
+          <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span>使用紀錄</span>
+        </div>
+        <div class="history-list" id="modal-usage-list"></div>
       </div>
 
       <!-- 交易歷史歷程 -->
       <div class="history-section">
-        <div class="section-subtitle">📋 異動紀錄</div>
+        <div class="section-subtitle">
+          <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+          <span>異動紀錄</span>
+        </div>
         <div class="history-list" id="modal-history-list">
           <!-- 動態插入 -->
         </div>
@@ -287,10 +421,19 @@
 
       <!-- 底部動作 -->
       <div class="sheet-footer-actions">
-        <button type="button" class="btn-sheet-action btn-secondary-action" id="btn-edit-current-card">✏️ 編輯</button>
-        <button type="button" class="btn-sheet-action btn-secondary-action" id="btn-repair-current-card">🛠️ 修復</button>
-        <button type="button" class="btn-sheet-action btn-secondary-action" id="btn-mark-depleted">標記已用完</button>
-        <button type="button" class="btn-sheet-action btn-danger-action" id="btn-delete-current-card">刪除</button>
+        <button type="button" class="nr-btn btn-sheet-action btn-secondary-action" id="btn-edit-current-card">
+          <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>
+          <span>編輯</span>
+        </button>
+        <button type="button" class="nr-btn btn-sheet-action btn-secondary-action" id="btn-repair-current-card">
+          <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+          <span>修復</span>
+        </button>
+        <button type="button" class="nr-btn btn-sheet-action btn-secondary-action" id="btn-mark-depleted">標記已用完</button>
+        <button type="button" class="nr-btn nr-btn-danger btn-sheet-action btn-danger-action" id="btn-delete-current-card">
+          <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+          <span>刪除</span>
+        </button>
       </div>
     </div>
   </div>
@@ -298,38 +441,46 @@
   <!-- =======================================================================
        條碼修復與模糊照片增強工作室彈窗 (Repair Modal)
        ======================================================================= -->
-  <!-- =======================================================================
-       條碼修復與模糊照片增強工作室彈窗 (Repair Modal)
-       ======================================================================= -->
   <div class="modal-overlay" id="repair-modal">
     <div class="repair-modal-content">
-      <div class="repair-header">
+      <div class="repair-header nr-modal-head">
         <div>
-          <h2 class="repair-title">🛠️ 條碼修復與透光條紋比對工作台</h2>
-          <p class="repair-subtitle">將模糊照片與模擬條碼「透光重疊/並排對照」，肉眼 100% 精準抓出正確字元</p>
+          <h2 class="repair-title nr-modal-title">
+            <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            <span>條碼修復與透光條紋比對</span>
+          </h2>
+          <p class="repair-subtitle">將模糊照片與模擬條碼透光重疊或並排對照，核對正確字元</p>
         </div>
-        <button class="btn-close-sheet" onclick="window.barcodeRepairTool.closeModal()">✕</button>
+        <button type="button" class="nr-icon-btn btn-close-sheet" onclick="window.barcodeRepairTool.closeModal()" aria-label="關閉條碼修復">
+          <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
       </div>
 
-      <!-- 區塊 1: 影像載入與 8 重增強濾鏡自動解碼 -->
+      <!-- 區塊 1: 影像載入與濾鏡自動解碼 -->
       <div class="repair-section-card">
         <div class="repair-section-header">
-          <span>📷 實體卡片照片 (模糊/反光)</span>
-          <label class="btn-repair-upload">
-            📤 上傳/重拍照片
+          <span class="nr-sec-title">
+            <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span>實體卡片照片（模糊／反光）</span>
+          </span>
+          <label class="nr-btn-sm btn-repair-upload">
+            <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+            <span>上傳／重拍照片</span>
             <input type="file" accept="image/*" style="display: none;" onchange="window.barcodeRepairTool.handleFileUpload(event)">
           </label>
         </div>
 
-        <div id="repair-status-text" class="repair-status-bar">請載入卡片照片，系統將自動套用 8 道濾鏡重試解碼</div>
+        <div id="repair-status-text" class="repair-status-bar">請載入卡片照片，系統將自動套用濾鏡重試解碼</div>
 
         <!-- 模式切換鈕 (重疊透光 vs 並排對照) -->
         <div class="comparator-mode-bar">
-          <button class="btn-view-mode active" data-mode="overlay" onclick="window.barcodeRepairTool.setViewMode('overlay')">
-            🔲 重疊透光比對 (推薦)
+          <button type="button" class="btn-view-mode active" data-mode="overlay" onclick="window.barcodeRepairTool.setViewMode('overlay')">
+            <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            <span>重疊透光比對（推薦）</span>
           </button>
-          <button class="btn-view-mode" data-mode="split" onclick="window.barcodeRepairTool.setViewMode('split')">
-            ◫ 並排逐條對照
+          <button type="button" class="btn-view-mode" data-mode="split" onclick="window.barcodeRepairTool.setViewMode('split')">
+            <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>
+            <span>並排逐條對照</span>
           </button>
         </div>
 
@@ -339,7 +490,7 @@
           <div class="comparator-photo-layer">
             <img id="repair-photo-preview" class="repair-img" style="display: none;" alt="卡片照片">
             <div id="repair-photo-placeholder" class="repair-img-placeholder">
-              點擊右上「上傳/重拍照片」載入卡片照片以啟動條紋對比
+              點擊右上「上傳／重拍照片」載入卡片照片以啟動條紋對比
             </div>
           </div>
 
@@ -353,37 +504,43 @@
         <div class="comparator-controls-card">
           <div class="slider-control-item">
             <div class="slider-label-row">
-              <span>透光度 (條碼透明度)</span>
-              <span id="val-opacity">65%</span>
+              <span>透光度（條碼透明度）</span>
+              <span class="nr-num" id="val-opacity">65%</span>
             </div>
             <input type="range" min="10" max="100" value="65" class="repair-slider" oninput="window.barcodeRepairTool.setOpacity(this.value)">
           </div>
 
           <div class="slider-control-item">
             <div class="slider-label-row">
-              <span>條碼寬度縮放 (支援 30% ~ 300% 拉滿)</span>
-              <span id="val-scale">100%</span>
+              <span>條碼寬度縮放（30% ~ 300%）</span>
+              <span class="nr-num" id="val-scale">100%</span>
             </div>
             <input type="range" id="slider-scale" min="30" max="300" value="100" class="repair-slider" oninput="window.barcodeRepairTool.setScale(this.value)">
           </div>
 
           <div class="fit-btn-row">
-            <button class="btn-fit-action" onclick="window.barcodeRepairTool.fitFullWidth()">↔ 一鍵拉滿 (200% 滿版)</button>
-            <button class="btn-fit-action" onclick="window.barcodeRepairTool.resetTransform()">📐 重置位置/大小 (100%)</button>
+            <button type="button" class="nr-btn-sm btn-fit-action" onclick="window.barcodeRepairTool.fitFullWidth()">
+              <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>
+              <span>一鍵拉滿（200%）</span>
+            </button>
+            <button type="button" class="nr-btn-sm btn-fit-action" onclick="window.barcodeRepairTool.resetTransform()">
+              <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+              <span>重置位置／大小</span>
+            </button>
           </div>
 
-          <div class="slider-control-item" style="margin-top: 4px;">
+          <div class="slider-control-item">
             <div class="slider-label-row">
-              <span>水平左右微調 (X 軸)</span>
-              <span id="val-offset-x">0px</span>
+              <span>水平左右微調（X 軸）</span>
+              <span class="nr-num" id="val-offset-x">0px</span>
             </div>
             <input type="range" id="slider-offset-x" min="-160" max="160" value="0" class="repair-slider" oninput="window.barcodeRepairTool.setOffsetX(this.value)">
           </div>
 
           <div class="slider-control-item">
             <div class="slider-label-row">
-              <span>垂直上下微調 (Y 軸)</span>
-              <span id="val-offset-y">0px</span>
+              <span>垂直上下微調（Y 軸）</span>
+              <span class="nr-num" id="val-offset-y">0px</span>
             </div>
             <input type="range" id="slider-offset-y" min="-120" max="120" value="0" class="repair-slider" oninput="window.barcodeRepairTool.setOffsetY(this.value)">
           </div>
@@ -398,9 +555,12 @@
       <!-- 區塊 2: 8 碼逐字即時推敲盤 (直接對著照片黑白條調整) -->
       <div class="repair-section-card">
         <div class="repair-section-header">
-          <span>🧠 8 碼逐字推敲盤 (點選修改，上方條紋即時變形)</span>
+          <span class="nr-sec-title">
+            <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+            <span>8 碼逐字推敲盤（點選修改，上方條紋即時變形）</span>
+          </span>
         </div>
-        <p style="font-size: 11px; color: var(--text-dim); margin-bottom: 8px;">
+        <p class="repair-help-text">
           請觀察上方照片的條紋哪裡多了一槓或少了一槓，直接微調對應字元：
         </p>
         <div class="bit-tuner-grid" id="repair-bit-tuner">
@@ -411,12 +571,15 @@
       <!-- 區塊 3: 亂碼推論候選字串快速選擇 -->
       <div class="repair-section-card">
         <div class="repair-section-header">
-          <span>🔍 亂碼推論候補組合 (點擊一鍵套用比對)</span>
+          <span class="nr-sec-title">
+            <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+            <span>亂碼推論候補組合（點擊套用比對）</span>
+          </span>
         </div>
         <div class="repair-input-row">
-          <input type="text" id="repair-garbled-input" class="repair-input" placeholder="貼上掃描到的疑似亂碼 (例如 0/O、8/B 易混淆)...">
-          <button type="button" class="btn-primary" onclick="window.barcodeRepairTool.generateCandidates(document.getElementById('repair-garbled-input').value)">
-            🧠 重新推論
+          <input type="text" id="repair-garbled-input" class="nr-input repair-input" placeholder="貼上掃描到的疑似亂碼（例如 0/O、8/B 易混淆）...">
+          <button type="button" class="nr-btn nr-btn-primary btn-primary" onclick="window.barcodeRepairTool.generateCandidates(document.getElementById('repair-garbled-input').value)">
+            <span>重新推論</span>
           </button>
         </div>
 
@@ -426,12 +589,13 @@
       </div>
 
       <!-- 區塊 4: 最終確認與儲存 -->
-      <div class="repair-section-card" style="margin-bottom: 0;">
+      <div class="repair-section-card repair-section-last">
         <div class="repair-final-row">
           <span class="repair-final-label">修復確認碼：</span>
-          <input type="text" id="repair-final-code" class="repair-input" style="font-weight: 800; letter-spacing: 2px; text-transform: uppercase;" maxlength="24" oninput="window.barcodeRepairTool.selectCandidate(this.value)">
-          <button type="button" class="btn-primary" onclick="window.barcodeRepairTool.applyRepairResult()">
-            ✅ 確定套用修復
+          <input type="text" id="repair-final-code" class="nr-input repair-input repair-final-code" maxlength="24" oninput="window.barcodeRepairTool.selectCandidate(this.value)">
+          <button type="button" class="nr-btn nr-btn-primary btn-primary" onclick="window.barcodeRepairTool.applyRepairResult()">
+            <svg class="nr-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>
+            <span>確定套用修復</span>
           </button>
         </div>
       </div>
@@ -444,34 +608,51 @@
        ======================================================================= -->
   <div class="modal-overlay" id="backup-modal">
     <div class="backup-modal-content">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-        <h2 class="backup-title">💾 資料備份與管理</h2>
-        <button class="btn-close-sheet" onclick="window.app.closeBackupModal()">✕</button>
+      <div class="nr-modal-head">
+        <h2 class="backup-title nr-modal-title">
+          <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+          <span>資料備份與管理</span>
+        </h2>
+        <button type="button" class="nr-icon-btn btn-close-sheet" onclick="window.app.closeBackupModal()" aria-label="關閉備份">
+          <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
       </div>
       <p class="backup-desc">
-        您的所有條碼與餘額資料均已啟用<strong>本機雙重儲存 (IndexedDB + LocalStorage) 與永久保存機制</strong>。建議定期匯出備份以利換手機或記錄：
+        您的所有條碼與餘額資料均已啟用<strong>本機雙重儲存（IndexedDB + LocalStorage）與永久保存機制</strong>。建議定期匯出備份以利換手機或記錄：
       </p>
 
       <div class="backup-btn-grid">
-        <button class="btn-backup-item" id="btn-export-json">
-          <span>📥 匯出完整 JSON 備份檔</span>
-          <span style="font-size: 12px; color: var(--c-neon-green);">推薦 (可隨時還原)</span>
+        <button type="button" class="btn-backup-item" id="btn-export-json">
+          <span class="backup-item-main">
+            <svg class="nr-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+            <span>匯出完整 JSON 備份檔</span>
+          </span>
+          <span class="backup-item-sub backup-sub-accent">推薦（可隨時還原）</span>
         </button>
 
-        <button class="btn-backup-item" id="btn-export-csv">
-          <span>📊 匯出 Excel (CSV 表格)</span>
-          <span style="font-size: 12px; color: var(--c-orange);">供查看，完整備份請用 JSON</span>
+        <button type="button" class="btn-backup-item" id="btn-export-csv">
+          <span class="backup-item-main">
+            <svg class="nr-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg>
+            <span>匯出 Excel（CSV 表格）</span>
+          </span>
+          <span class="backup-item-sub backup-sub-warn">供查看，完整備份請用 JSON</span>
         </button>
 
-        <label class="btn-backup-item" style="cursor: pointer;">
-          <span>📤 匯入備份檔 (JSON / CSV)</span>
-          <span style="font-size: 12px; color: #94A3B8;">JSON 含照片與紀錄</span>
+        <label class="btn-backup-item">
+          <span class="backup-item-main">
+            <svg class="nr-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+            <span>匯入備份檔（JSON／CSV）</span>
+          </span>
+          <span class="backup-item-sub">JSON 含照片與紀錄</span>
           <input type="file" id="input-import-file" accept=".json,.csv,.txt" style="display: none;">
         </label>
 
-        <button class="btn-backup-item" id="btn-clean-depleted" style="border-color: rgba(239, 43, 45, 0.3);">
-          <span style="color: #FFAAAA;">🧹 清理已用完卡片與已兌換券</span>
-          <span style="font-size: 12px; color: #FFAAAA;">批次整理</span>
+        <button type="button" class="btn-backup-item btn-backup-danger" id="btn-clean-depleted">
+          <span class="backup-item-main">
+            <svg class="nr-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+            <span>清理已用完卡片與已兌換券</span>
+          </span>
+          <span class="backup-item-sub backup-sub-danger">批次整理</span>
         </button>
       </div>
     </div>
@@ -480,14 +661,19 @@
   <!-- 清理已用完卡片確認彈窗 -->
   <div class="modal-overlay confirm-modal-overlay" id="clean-depleted-modal" role="dialog" aria-modal="true" aria-labelledby="clean-depleted-title">
     <div class="backup-modal-content confirm-modal-content">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-        <h2 class="backup-title" id="clean-depleted-title">🧹 確認清理已用完卡片</h2>
-        <button type="button" class="btn-close-sheet" id="btn-close-clean-depleted" aria-label="關閉">✕</button>
+      <div class="nr-modal-head">
+        <h2 class="backup-title nr-modal-title" id="clean-depleted-title">
+          <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+          <span>確認清理已用完卡片</span>
+        </h2>
+        <button type="button" class="nr-icon-btn btn-close-sheet" id="btn-close-clean-depleted" aria-label="關閉">
+          <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
       </div>
       <p class="confirm-modal-message" id="clean-depleted-message"></p>
       <div class="sheet-footer-actions">
-        <button type="button" class="btn-sheet-action btn-secondary-action" id="btn-cancel-clean-depleted">取消</button>
-        <button type="button" class="btn-sheet-action btn-danger-action" id="btn-confirm-clean-depleted">確定刪除</button>
+        <button type="button" class="nr-btn btn-sheet-action btn-secondary-action" id="btn-cancel-clean-depleted">取消</button>
+        <button type="button" class="nr-btn nr-btn-danger btn-sheet-action btn-danger-action" id="btn-confirm-clean-depleted">確定刪除</button>
       </div>
     </div>
   </div>
@@ -497,18 +683,29 @@
        ======================================================================= -->
   <div class="modal-overlay" id="settings-modal">
     <div class="backup-modal-content settings-modal-content">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-        <h2 class="backup-title">⚙️ 設定</h2>
-        <button class="btn-close-sheet" id="btn-close-settings">✕</button>
+      <div class="nr-modal-head">
+        <h2 class="backup-title nr-modal-title">
+          <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>設定</span>
+        </h2>
+        <button type="button" class="nr-icon-btn btn-close-sheet" id="btn-close-settings" aria-label="關閉設定">
+          <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
       </div>
 
       <!-- 通路品牌清單 -->
       <div class="settings-section">
         <div class="settings-section-header">
-          <span>🏷️ 通路品牌與掃描規則</span>
-          <button class="btn-settings-small" id="btn-add-brand">➕ 新增品牌</button>
+          <span class="nr-sec-title">
+            <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1"/></svg>
+            <span>通路品牌與掃描規則</span>
+          </span>
+          <button type="button" class="nr-btn-sm btn-settings-small" id="btn-add-brand">
+            <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <span>新增品牌</span>
+          </button>
         </div>
-        <p class="settings-hint">每個品牌可設定單段 / 雙段與條碼檢查規則。掃描時只會收下符合規則的條碼。</p>
+        <p class="settings-hint">每個品牌可設定單段／雙段與條碼檢查規則。掃描時只會收下符合規則的條碼。</p>
         <div id="settings-brand-list"></div>
       </div>
 
@@ -520,7 +717,7 @@
         <input type="hidden" id="brand-field-id">
         <label class="settings-field">
           <span>品牌名稱</span>
-          <input type="text" id="brand-field-label" class="settings-input" placeholder="例如：全家" required>
+          <input type="text" id="brand-field-label" class="nr-input settings-input" placeholder="例如：全家" required>
         </label>
         <label class="settings-field">
           <span>標籤顏色</span>
@@ -530,7 +727,7 @@
           <span>條碼有幾段？</span>
           <div class="chip-group" data-target="brand-field-mode">
             <button type="button" class="chip-btn" data-value="single">一段</button>
-            <button type="button" class="chip-btn" data-value="dual">兩段 (卡號 + 檢核碼)</button>
+            <button type="button" class="chip-btn" data-value="dual">兩段（卡號 + 檢核碼）</button>
           </div>
           <input type="hidden" id="brand-field-mode">
         </div>
@@ -542,7 +739,7 @@
         <input type="hidden" id="brand-field-code1">
 
         <div class="rule-builder" id="rule-builder-2">
-          <div class="rule-builder-title">第二段 (檢核碼) 格式</div>
+          <div class="rule-builder-title">第二段（檢核碼）格式</div>
         </div>
         <input type="hidden" id="brand-field-code2">
 
@@ -553,26 +750,41 @@
 
         <label class="settings-field">
           <span>測試條碼</span>
-          <input type="text" id="brand-field-test" class="settings-input settings-mono" placeholder="貼上一個條碼看符不符合">
+          <input type="text" id="brand-field-test" class="nr-input settings-input settings-mono" placeholder="貼上一個條碼看符不符合">
         </label>
         <div class="settings-hint" id="brand-test-result"></div>
         <div class="settings-btn-row">
-          <button type="button" class="btn-settings-small" id="btn-cancel-brand">取消</button>
-          <button type="submit" class="btn-primary">💾 儲存品牌</button>
+          <button type="button" class="nr-btn-sm btn-settings-small" id="btn-cancel-brand">取消</button>
+          <button type="submit" class="nr-btn nr-btn-primary btn-primary">
+            <svg class="nr-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+            <span>儲存品牌</span>
+          </button>
         </div>
       </form>
 
       <!-- 外觀主題與掃描回饋 -->
       <div class="settings-section">
         <div class="settings-section-header">
-          <span>🎨 顯示主題與回饋</span>
+          <span class="nr-sec-title">
+            <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1"/><circle cx="15" cy="10" r="1"/><circle cx="12" cy="15" r="1"/></svg>
+            <span>顯示主題與回饋</span>
+          </span>
         </div>
         <div class="settings-field">
           <span>畫面主題</span>
           <div class="chip-group" id="theme-chip-group">
-            <button type="button" class="chip-btn" data-theme="dark">🌙 深色</button>
-            <button type="button" class="chip-btn" data-theme="light">☀️ 淺色</button>
-            <button type="button" class="chip-btn" data-theme="system">📱 跟隨系統</button>
+            <button type="button" class="chip-btn" data-theme="dark">
+              <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+              <span>深色</span>
+            </button>
+            <button type="button" class="chip-btn" data-theme="light">
+              <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+              <span>淺色</span>
+            </button>
+            <button type="button" class="chip-btn" data-theme="system">
+              <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+              <span>跟隨系統</span>
+            </button>
           </div>
         </div>
         <label class="settings-check">
@@ -583,35 +795,47 @@
           <input type="checkbox" id="setting-vibration-enabled">
           <span>掃描成功震動回饋</span>
         </label>
-        <label class="settings-check" style="margin-bottom: 0;">
+        <label class="settings-check settings-check-last">
           <input type="checkbox" id="setting-brightness-reminder">
           <span>出示條碼時顯示調高亮度提醒</span>
         </label>
       </div>
 
       <!-- Firebase 雲端同步 -->
-      <div class="settings-section">
+      <div class="settings-section settings-section-last">
         <div class="settings-section-header">
-          <span>☁️ 雲端同步 (Firebase)</span>
-          <button type="button" class="btn-settings-small" id="btn-cloud-toggle-config" style="display: none;">🔧 更換設定</button>
+          <span class="nr-sec-title">
+            <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+            <span>雲端同步（Firebase）</span>
+          </span>
+          <button type="button" class="nr-btn-sm btn-settings-small" id="btn-cloud-toggle-config" style="display: none;">
+            <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            <span>更換設定</span>
+          </button>
         </div>
         <p class="settings-hint" id="cloud-status-text">尚未設定。貼上 Firebase 專案設定後即可用 Google 帳號登入，跨裝置同步卡片。</p>
 
         <div id="cloud-config-box">
           <label class="settings-field">
-            <span>Firebase 設定 (firebaseConfig)</span>
-            <textarea id="cloud-config-input" class="settings-input settings-mono" rows="6" placeholder="從 Firebase 主控台 → 專案設定 → 你的應用程式 複製整段 firebaseConfig = { apiKey: ..., ... } 貼上"></textarea>
+            <span>Firebase 設定（firebaseConfig）</span>
+            <textarea id="cloud-config-input" class="nr-input settings-input settings-mono" rows="6" placeholder="從 Firebase 主控台 → 專案設定 → 你的應用程式 複製整段 firebaseConfig = { apiKey: ..., ... } 貼上"></textarea>
           </label>
           <div class="settings-btn-row">
-            <button type="button" class="btn-settings-small" id="btn-cloud-clear-config">清除設定</button>
-            <button type="button" class="btn-primary" id="btn-cloud-save-config">儲存設定</button>
+            <button type="button" class="nr-btn-sm nr-btn-danger btn-settings-small btn-settings-danger" id="btn-cloud-clear-config">清除設定</button>
+            <button type="button" class="nr-btn nr-btn-primary btn-primary" id="btn-cloud-save-config">儲存設定</button>
           </div>
         </div>
 
         <div class="settings-btn-row" id="cloud-auth-box" style="display: none;">
-          <button type="button" class="btn-primary" id="btn-cloud-login">🔑 用 Google 登入</button>
-          <button type="button" class="btn-settings-small" id="btn-cloud-sync" style="display: none;">🔄 立即同步</button>
-          <button type="button" class="btn-settings-small" id="btn-cloud-logout" style="display: none;">登出</button>
+          <button type="button" class="nr-btn nr-btn-primary btn-primary" id="btn-cloud-login">
+            <svg class="nr-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M21 2l-9.6 9.6M15.5 7.5l3 3"/></svg>
+            <span>用 Google 登入</span>
+          </button>
+          <button type="button" class="nr-btn-sm btn-settings-small" id="btn-cloud-sync" style="display: none;">
+            <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            <span>立即同步</span>
+          </button>
+          <button type="button" class="nr-btn-sm nr-btn-danger btn-settings-small btn-settings-danger" id="btn-cloud-logout" style="display: none;">登出</button>
         </div>
       </div>
     </div>
@@ -620,52 +844,66 @@
   <!-- 手動新增／編輯卡片單一表單彈窗 (取代連環 prompt) -->
   <div class="modal-overlay" id="card-form-modal" role="dialog" aria-modal="true" aria-labelledby="card-form-title">
     <form class="backup-modal-content card-form-content" id="card-form">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-        <h2 class="backup-title" id="card-form-title">➕ 手動新增卡片</h2>
-        <button type="button" class="btn-close-sheet" id="btn-close-card-form" aria-label="關閉">✕</button>
+      <div class="nr-modal-head">
+        <h2 class="backup-title nr-modal-title" id="card-form-title">
+          <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span>手動新增卡片</span>
+        </h2>
+        <button type="button" class="nr-icon-btn btn-close-sheet" id="btn-close-card-form" aria-label="關閉">
+          <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
       </div>
       <input type="hidden" id="card-form-id">
-      <label class="settings-field">
-        <span>通路品牌</span>
-        <select id="card-form-brand" class="settings-input"></select>
+      <label class="settings-field" id="card-form-brand-field">
+        <span>通路品牌 <small class="field-hint" id="card-form-brand-hint"></small></span>
+        <select id="card-form-brand" class="nr-input settings-input"></select>
       </label>
       <div class="settings-field">
         <span>卡片類型</span>
         <div class="chip-group" id="card-form-type-group">
-          <button type="button" class="chip-btn active" data-card-type="money">💰 金額卡</button>
-          <button type="button" class="chip-btn" data-card-type="item">🎁 商品兌換券</button>
+          <button type="button" class="chip-btn active" data-card-type="money">
+            <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>
+            <span>金額卡</span>
+          </button>
+          <button type="button" class="chip-btn" data-card-type="item">
+            <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="1"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1.5S9 8 12 8zM12 8c2-4 6-4 6-1.5S15 8 12 8z"/></svg>
+            <span>商品兌換券</span>
+          </button>
         </div>
         <input type="hidden" id="card-form-type" value="money">
       </div>
       <label class="settings-field">
-        <span id="card-form-code1-label">第一段 (主卡號條碼)</span>
-        <input type="text" id="card-form-code1" class="settings-input settings-mono" placeholder="請輸入條碼內容..." required>
+        <span id="card-form-code1-label">第一段（主卡號條碼）</span>
+        <input type="text" id="card-form-code1" class="nr-input settings-input settings-mono" placeholder="請輸入條碼內容..." required>
       </label>
       <label class="settings-field" id="card-form-code2-field">
-        <span>第二段 (檢核碼，選填)</span>
-        <input type="text" id="card-form-code2" class="settings-input settings-mono" placeholder="例如 8 碼檢核碼 (無則留空)">
+        <span>第二段（檢核碼，選填）</span>
+        <input type="text" id="card-form-code2" class="nr-input settings-input settings-mono" placeholder="例如 8 碼檢核碼（無則留空）">
       </label>
       <div class="card-form-money-fields" id="card-form-money-fields">
         <label class="settings-field">
-          <span>原面額 (元)</span>
-          <input type="number" id="card-form-facevalue" class="settings-input" min="0" step="1" inputmode="numeric" value="100">
+          <span>原面額（元）</span>
+          <input type="number" id="card-form-facevalue" class="nr-input settings-input nr-num" min="0" step="1" inputmode="numeric" placeholder="卡片上印的金額">
         </label>
         <label class="settings-field" id="card-form-balance-field" style="display: none;">
-          <span>目前餘額 (元)</span>
-          <input type="number" id="card-form-balance" class="settings-input" min="0" step="1" inputmode="numeric" value="100">
+          <span>目前餘額（元）</span>
+          <input type="number" id="card-form-balance" class="nr-input settings-input nr-num" min="0" step="1" inputmode="numeric" value="100">
         </label>
       </div>
       <label class="settings-field">
         <span>卡片／商品名稱</span>
-        <input type="text" id="card-form-name" class="settings-input" placeholder="留空將自動命名">
+        <input type="text" id="card-form-name" class="nr-input settings-input" placeholder="留空將自動命名">
       </label>
       <label class="settings-field">
-        <span>備註 (選填)</span>
-        <input type="text" id="card-form-note" class="settings-input" placeholder="例如來源或使用期限">
+        <span>備註（選填）</span>
+        <input type="text" id="card-form-note" class="nr-input settings-input" placeholder="例如來源或使用期限">
       </label>
-      <div class="sheet-footer-actions" style="margin-top: 14px;">
-        <button type="button" class="btn-sheet-action btn-secondary-action" id="btn-cancel-card-form">取消</button>
-        <button type="submit" class="btn-sheet-action btn-primary" id="btn-submit-card-form">💾 儲存卡片</button>
+      <div class="sheet-footer-actions card-form-actions">
+        <button type="button" class="nr-btn btn-sheet-action btn-secondary-action" id="btn-cancel-card-form">取消</button>
+        <button type="submit" class="nr-btn nr-btn-primary btn-sheet-action btn-primary" id="btn-submit-card-form">
+          <svg class="nr-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+          <span>儲存卡片</span>
+        </button>
       </div>
     </form>
   </div>
@@ -673,15 +911,24 @@
   <!-- 相簿多圖批次辨識結果彈窗 -->
   <div class="modal-overlay" id="album-import-modal" role="dialog" aria-modal="true">
     <div class="backup-modal-content album-import-content">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-        <h2 class="backup-title">🖼️ 相簿批次辨識結果</h2>
-        <button type="button" class="btn-close-sheet" id="btn-close-album-import" aria-label="關閉">✕</button>
+      <div class="nr-modal-head">
+        <h2 class="backup-title nr-modal-title">
+          <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 15l-5-5-7 7"/></svg>
+          <span>相簿批次辨識結果</span>
+        </h2>
+        <button type="button" class="nr-icon-btn btn-close-sheet" id="btn-close-album-import" aria-label="關閉">
+          <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
       </div>
       <div class="album-import-summary" id="album-import-summary">正在辨識照片...</div>
       <div class="album-import-list" id="album-import-list"></div>
-      <div class="sheet-footer-actions" style="margin-top: 12px;">
-        <button type="button" class="btn-sheet-action btn-secondary-action" id="btn-cancel-album-import">關閉</button>
-        <button type="button" class="btn-sheet-action btn-primary" id="btn-commit-album-import" disabled>✅ 存入已勾選 (0)</button>
+      <div class="album-face-row">
+        <span>這批卡的面額：</span>
+        <div class="face-ask-chips" id="album-face-chips"></div>
+      </div>
+      <div class="sheet-footer-actions album-import-actions">
+        <button type="button" class="nr-btn btn-sheet-action btn-secondary-action" id="btn-cancel-album-import">關閉</button>
+        <button type="button" class="nr-btn nr-btn-primary btn-sheet-action btn-primary" id="btn-commit-album-import" disabled>存入已勾選 (0)</button>
       </div>
     </div>
   </div>
@@ -690,25 +937,34 @@
   <div class="fullscreen-barcode-modal" id="fullscreen-barcode-modal" role="dialog" aria-modal="true">
     <div class="fs-barcode-header">
       <div class="fs-barcode-title" id="fullscreen-barcode-title">條碼出示</div>
-      <button type="button" class="fs-close-btn" id="btn-close-fullscreen-barcode" aria-label="關閉全螢幕">✕ 關閉</button>
+      <button type="button" class="fs-close-btn" id="btn-close-fullscreen-barcode" aria-label="關閉全螢幕">
+        <svg class="nr-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        <span>關閉</span>
+      </button>
     </div>
-    <div class="fs-brightness-banner">☀️ 結帳掃描建議將手機螢幕調至最亮</div>
+    <div class="fs-brightness-banner">
+      <svg class="nr-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+      <span>結帳掃描建議將手機螢幕調至最亮</span>
+    </div>
     <div class="fs-barcode-body" id="fullscreen-barcode-body"></div>
   </div>
 
   <!-- 頁內安全照片放大燈箱 -->
   <div class="modal-overlay photo-lightbox-overlay" id="photo-lightbox-modal" role="dialog" aria-modal="true">
-    <button type="button" class="btn-close-sheet photo-lightbox-close" id="btn-close-photo-lightbox" aria-label="關閉預覽">✕</button>
+    <button type="button" class="nr-icon-btn btn-close-sheet photo-lightbox-close" id="btn-close-photo-lightbox" aria-label="關閉預覽">
+      <svg class="nr-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
     <img id="photo-lightbox-img" class="photo-lightbox-img" alt="商品卡放大照片">
   </div>
 
   <!-- 應用程式邏輯腳本 (附帶版本號破除快取) -->
-  <script src="js/storage.js?v=19.0"></script>
-  <script src="js/scanner.js?v=19.0"></script>
-  <script src="js/barcode-view.js?v=19.0"></script>
-  <script src="js/repair-tool.js?v=19.0"></script>
-  <script src="js/cloud-sync.js?v=19.0"></script>
-  <script src="js/settings.js?v=19.0"></script>
-  <script src="js/app.js?v=19.0"></script>
+  <script src="js/storage.js?v=21.0"></script>
+  <script src="js/scanner.js?v=21.0"></script>
+  <script src="js/barcode-view.js?v=21.0"></script>
+  <script src="js/repair-tool.js?v=21.0"></script>
+  <script src="js/cloud-sync.js?v=21.0"></script>
+  <script src="js/settings.js?v=21.0"></script>
+  <script src="js/wallet-view.js?v=21.0"></script>
+  <script src="js/app.js?v=21.0"></script>
 </body>
 </html>

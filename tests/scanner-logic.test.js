@@ -43,6 +43,14 @@ function loadScanner(extraGlobals = {}) {
   return { scanner: sandbox.window.cardScanner, storage, sandbox };
 }
 
+// 讀到新卡後才問面額 (easy-balance 起)：測試中由「使用者」立即回答 100 元
+function recorder(scanner, events) {
+  return (ev) => {
+    events.push(ev);
+    if (ev.status === 'need_face_value') scanner.provideFaceValue(100);
+  };
+}
+
 test('same-frame dual barcode requires 2 consecutive identical detections before auto-saving', async () => {
   const { scanner, storage } = loadScanner();
   scanner.setBrand('711');
@@ -54,21 +62,21 @@ test('same-frame dual barcode requires 2 consecutive identical detections before
   await scanner.handleSameFrameDetections([
     { rawValue: '9999000011112222', format: 'code_128' },
     { rawValue: 'TEST0001', format: 'code_128' }
-  ], ev => events.push(ev));
+  ], recorder(scanner, events));
   assert.equal(storage.cards.length, 0, 'single frame detection must not auto-save');
 
   // Frame 2 with DIFFERENT code2 -> streak resets, still must not save
   await scanner.handleSameFrameDetections([
     { rawValue: '9999000011112222', format: 'code_128' },
     { rawValue: 'TEST9999', format: 'code_128' }
-  ], ev => events.push(ev));
+  ], recorder(scanner, events));
   assert.equal(storage.cards.length, 0, 'mismatched second frame must reset streak');
 
   // Frame 3 identical to Frame 2 -> now 2 consecutive identical frames -> saves!
   await scanner.handleSameFrameDetections([
     { rawValue: '9999000011112222', format: 'code_128' },
     { rawValue: 'TEST9999', format: 'code_128' }
-  ], ev => events.push(ev));
+  ], recorder(scanner, events));
   assert.equal(storage.cards.length, 1, 'two consecutive identical same-frame detections must save');
   assert.equal(storage.cards[0].code1, '9999000011112222');
   assert.equal(storage.cards[0].code2, 'TEST9999');
@@ -80,11 +88,11 @@ test('separate scan never pairs expired code2 from previous card with next card'
   scanner.pairTimeoutMs = 50; // speed up test
   const events = [];
 
-  await scanner.handleIncomingBarcode('AAAA1111', {}, ev => events.push(ev));
+  await scanner.handleIncomingBarcode('AAAA1111', {}, recorder(scanner, events));
   await new Promise(r => setTimeout(r, 90));
   assert.equal(scanner.collectedCode2, null, 'orphan code2 must be cleared after timeout');
 
-  await scanner.handleIncomingBarcode('9999000022223333', {}, ev => events.push(ev));
+  await scanner.handleIncomingBarcode('9999000022223333', {}, recorder(scanner, events));
   assert.equal(storage.cards.length, 0, 'card B must not be auto-paired with expired card A code2');
   assert.equal(scanner.collectedCode2, null);
 });
@@ -95,8 +103,8 @@ test('separate step-by-step pairing requires explicit user confirmation before s
   scanner.pairTimeoutMs = 5000;
   const events = [];
 
-  await scanner.handleIncomingBarcode('9999000033334444', {}, ev => events.push(ev));
-  await scanner.handleIncomingBarcode('CONF1234', {}, ev => events.push(ev));
+  await scanner.handleIncomingBarcode('9999000033334444', {}, recorder(scanner, events));
+  await scanner.handleIncomingBarcode('CONF1234', {}, recorder(scanner, events));
 
   assert.equal(storage.cards.length, 0, 'separate scan pairing must wait for explicit user confirmation');
   const confirmEv = events.find(e => e.status === 'pair_confirm');
@@ -106,7 +114,7 @@ test('separate step-by-step pairing requires explicit user confirmation before s
 
   // Now user confirms pairing
   assert.equal(typeof scanner.confirmPendingPair, 'function');
-  await scanner.confirmPendingPair(ev => events.push(ev));
+  await scanner.confirmPendingPair(recorder(scanner, events));
   assert.equal(storage.cards.length, 1);
   assert.equal(storage.cards[0].code1, '9999000033334444');
   assert.equal(storage.cards[0].code2, 'CONF1234');
