@@ -1,50 +1,98 @@
 /* ==========================================================================
-   7-11 商品卡皮夾 - 現代化設計系統與樣式 (style.css)
+   7-11 商品卡皮夾 - 共用外觀設定：夜間收銀台 (Night Register) 設計系統
+   第二段其他畫面與對話框可直接引用 --nr-* 變數與 .nr-* 共用 class
    ========================================================================== */
 
 :root {
-  /* 7-11 經典專屬品牌色系與現代暗黑主題調色板 */
-  --c-primary: #008148;
-  --c-primary-dark: #005c33;
-  --c-primary-glow: rgba(0, 129, 72, 0.4);
-  
-  --c-orange: #FF7A00;
-  --c-orange-dark: #EE4400;
-  --c-orange-glow: rgba(255, 122, 0, 0.35);
+  /* --- 共用色彩 Token (夜間收銀台預設深色) --- */
+  --nr-bg: #0E141B;
+  --nr-surface: #17202A;
+  --nr-surface-hover: #1E2936;
+  --nr-line: #2A3542;
+  --nr-text: #F2F5F8;
+  --nr-muted: #A9B4C0;
+  --nr-accent: #3DD68C;
+  --nr-on-accent: #062014;
+  --nr-warn: #F5B84B;
+  --nr-danger: #F87171;
+  --nr-danger-bg: rgba(248, 113, 113, 0.14);
+  --nr-danger-line: rgba(248, 113, 113, 0.42);
+  --nr-track: #2E3946;
+  --nr-dot: #4A5664;
+  --nr-barcode-bg: #FFFFFF;
+  --nr-barcode-fg: #000000;
+  --nr-barcode-sep: #D5D9DE;
+  --nr-scrim: rgba(7, 10, 15, 0.84);
 
-  --c-red: #EF2B2D;
-  --c-yellow: #FFB703;
-  --c-neon-green: #00FF88;
+  /* --- 共用字型與字級 Token (全 rem，支援 200% 系統字級) --- */
+  --nr-font-sans: "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+  --nr-font-mono: "Roboto Mono", Consolas, ui-monospace, monospace;
+  --nr-text-xs: 0.8125rem;   /* 13px */
+  --nr-text-sm: 0.875rem;    /* 14px */
+  --nr-text-base: 0.9375rem; /* 15px */
+  --nr-text-md: 1rem;        /* 16px */
+  --nr-text-lg: 1.1875rem;   /* 19px */
+  --nr-text-xl: 1.5rem;      /* 24px */
+  --nr-text-2xl: 1.625rem;   /* 26px */
 
-  /* 背景與表面層次 */
-  --bg-main: #0B1120;
-  --bg-card: rgba(30, 41, 59, 0.75);
-  --bg-card-hover: rgba(39, 53, 77, 0.9);
-  --bg-surface: #1E293B;
-  --bg-glass: rgba(15, 23, 42, 0.85);
+  /* --- 共用間距 Token --- */
+  --nr-space-1: 4px;
+  --nr-space-2: 8px;
+  --nr-space-3: 12px;
+  --nr-space-4: 16px;
+  --nr-space-5: 20px;
+  --nr-space-6: 24px;
 
-  /* 文字色彩 */
-  --text-main: #F8FAFC;
-  --text-muted: #94A3B8;
-  --text-dim: #64748B;
+  /* --- 共用圓角 Token --- */
+  --nr-radius-xs: 4px;
+  --nr-radius-sm: 6px;
+  --nr-radius-md: 10px;
+  --nr-radius-lg: 16px;
+  --nr-radius-pill: 20px;
+  --nr-radius-full: 9999px;
+
+  /* --- 觸控目標、條碼與動效 Token --- */
+  --nr-touch-min: 48px;
+  --nr-btn-h: 52px;
+  --nr-nav-btn: 56px;
+  --nr-barcode-pad-x: 28px;
+  --nr-ease: 0.16s ease;
+
+  /* --- 舊變數相容對應 (讓第二段未重做畫面自動維持對比與風格一致) --- */
+  --c-primary: #1F9D63;
+  --c-primary-dark: #157A4C;
+  --c-primary-glow: transparent;
+  --c-orange: var(--nr-warn);
+  --c-orange-dark: #D99A2E;
+  --c-orange-glow: transparent;
+  --c-red: var(--nr-danger);
+  --c-yellow: var(--nr-warn);
+  --c-neon-green: var(--nr-accent);
+
+  --bg-main: var(--nr-bg);
+  --bg-card: var(--nr-surface);
+  --bg-card-hover: var(--nr-surface-hover);
+  --bg-surface: var(--nr-surface);
+  --bg-glass: var(--nr-bg);
+
+  --text-main: var(--nr-text);
+  --text-muted: var(--nr-muted);
+  --text-dim: var(--nr-muted);
   --text-white: #FFFFFF;
 
-  /* 邊框與陰影 */
-  --border-light: rgba(255, 255, 255, 0.08);
-  --border-glow: rgba(0, 129, 72, 0.3);
-  --shadow-sm: 0 4px 6px -1px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
-  --shadow-glow: 0 0 25px rgba(0, 129, 72, 0.3);
+  --border-light: var(--nr-line);
+  --border-glow: var(--nr-line);
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-glow: none;
 
-  /* 圓角與間距 */
-  --radius-sm: 10px;
-  --radius-md: 16px;
-  --radius-lg: 24px;
-  --radius-full: 9999px;
-  
-  /* 轉場動畫 */
-  --transition-fast: 0.18s cubic-bezier(0.4, 0, 0.2, 1);
-  --transition-smooth: 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  --radius-sm: var(--nr-radius-md);
+  --radius-md: var(--nr-radius-md);
+  --radius-lg: var(--nr-radius-lg);
+  --radius-full: var(--nr-radius-full);
+
+  --transition-fast: var(--nr-ease);
+  --transition-smooth: 0.24s ease;
 }
 
 /* 全域重設與基礎排版 */
@@ -3469,4 +3517,1302 @@ body.view-wallet .bottom-dock { display: none; }
   .usage-chip { padding: 4px 8px; min-height: 36px; font-size: 0.8125rem; }
   .usage-chip-amount { min-width: 0; padding: 4px 2px; }
   .wallet-card { padding: 10px; }
+}
+
+/* ==========================================================================
+   夜間收銀台 (Night Register) 共用 class 與第一段兩個畫面 (結帳畫面 + 全部卡片)
+   ========================================================================== */
+
+/* 淺色主題的夜間收銀台 Token 對應 (保持 >= 4.5:1 對比) */
+[data-theme="light"] {
+  --nr-bg: #F4F6F8;
+  --nr-surface: #FFFFFF;
+  --nr-surface-hover: #F8FAFC;
+  --nr-line: #CBD5E1;
+  --nr-text: #0F172A;
+  --nr-muted: #475569;
+  --nr-accent: #0F7649;
+  --nr-on-accent: #FFFFFF;
+  --nr-warn: #9A5500;
+  --nr-danger: #B91C1C;
+  --nr-danger-bg: rgba(185, 28, 28, 0.1);
+  --nr-danger-line: rgba(185, 28, 28, 0.35);
+  --nr-track: #E2E8F0;
+  --nr-dot: #94A3B8;
+  --nr-scrim: rgba(15, 23, 42, 0.6);
+
+  --c-primary: #0F7649;
+  --c-primary-dark: #0A5A37;
+  --c-neon-green: #0F7649;
+  --c-orange: #9A5500;
+  --c-yellow: #9A5500;
+  --bg-main: var(--nr-bg);
+  --bg-card: var(--nr-surface);
+  --bg-card-hover: var(--nr-surface-hover);
+  --bg-surface: var(--nr-surface);
+  --bg-glass: var(--nr-bg);
+  --text-main: var(--nr-text);
+  --text-muted: var(--nr-muted);
+  --text-dim: var(--nr-muted);
+  --border-light: var(--nr-line);
+}
+
+/* 基礎字型與版面 */
+body {
+  font-family: var(--nr-font-sans);
+  font-size: var(--nr-text-base);
+  background-color: var(--nr-bg);
+  color: var(--nr-text);
+  line-height: 1.5;
+  padding-bottom: calc(96px + 2rem);
+}
+
+body.view-wallet {
+  padding-bottom: 0;
+}
+
+/* --- 共用元件 class (供第二段套用其他畫面) --- */
+.nr-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.nr-ic {
+  flex: none;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.nr-icon-btn {
+  min-width: var(--nr-touch-min);
+  min-height: var(--nr-touch-min);
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--nr-radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--nr-text);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--nr-ease), border-color var(--nr-ease);
+}
+
+.nr-icon-btn:hover {
+  background: var(--nr-surface);
+}
+
+.nr-icon-btn:active {
+  background: var(--nr-surface-hover);
+}
+
+.nr-btn {
+  min-height: var(--nr-btn-h);
+  min-width: var(--nr-touch-min);
+  padding: 10px 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nr-space-2);
+  border: 1px solid var(--nr-line);
+  border-radius: var(--nr-radius-md);
+  background: var(--nr-surface);
+  color: var(--nr-text);
+  font-family: inherit;
+  font-size: var(--nr-text-md);
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color var(--nr-ease), border-color var(--nr-ease), opacity var(--nr-ease);
+}
+
+.nr-btn:hover {
+  background: var(--nr-surface-hover);
+}
+
+.nr-btn:active {
+  opacity: 0.88;
+}
+
+.nr-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.nr-btn-primary {
+  background: var(--nr-accent);
+  color: var(--nr-on-accent);
+  border-color: var(--nr-accent);
+}
+
+.nr-btn-primary:hover {
+  background: var(--nr-accent);
+  filter: brightness(1.06);
+}
+
+.nr-btn-danger {
+  background: var(--nr-danger-bg);
+  color: var(--nr-danger);
+  border-color: var(--nr-danger-line);
+}
+
+.nr-chip {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--nr-text-xs);
+  font-weight: 700;
+  line-height: 1.3;
+  padding: 2px 8px;
+  border: 1px solid var(--nr-line);
+  border-radius: var(--nr-radius-sm);
+  background: transparent;
+  color: var(--nr-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.nr-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--nr-text-xs);
+  font-weight: 500;
+  line-height: 1.3;
+  padding: 0 5px;
+  border: 1px solid var(--nr-line);
+  border-radius: var(--nr-radius-xs);
+  color: var(--nr-muted);
+  white-space: nowrap;
+}
+
+.nr-tag-icon {
+  padding: 2px 5px;
+}
+
+.nr-card {
+  background: var(--nr-surface);
+  border: 1px solid var(--nr-line);
+  border-radius: var(--nr-radius-lg);
+  box-shadow: none;
+}
+
+.nr-input {
+  min-height: var(--nr-touch-min);
+  background: var(--nr-surface);
+  border: 1px solid var(--nr-line);
+  border-radius: var(--nr-radius-md);
+  color: var(--nr-text);
+  font-family: inherit;
+  font-size: var(--nr-text-base);
+  outline: none;
+  transition: border-color var(--nr-ease);
+}
+
+.nr-input:focus {
+  border-color: var(--nr-accent);
+  box-shadow: none;
+}
+
+.nr-pill {
+  min-height: var(--nr-touch-min);
+  min-width: var(--nr-touch-min);
+  padding: 8px 14px;
+  border-radius: var(--nr-radius-pill);
+  border: 1px solid var(--nr-line);
+  background: transparent;
+  color: var(--nr-muted);
+  font-family: inherit;
+  font-size: var(--nr-text-base);
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--nr-ease), border-color var(--nr-ease), color var(--nr-ease);
+}
+
+.nr-pill.active {
+  background: var(--nr-accent);
+  border-color: var(--nr-accent);
+  color: var(--nr-on-accent);
+  font-weight: 700;
+  box-shadow: none;
+}
+
+/* 鍵盤焦點清楚可見 */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--nr-accent);
+  outline-offset: 2px;
+}
+
+/* --- 頂部導航列 (夜間收銀台樣式) --- */
+.app-header {
+  background: var(--nr-bg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom: 1px solid var(--nr-line);
+  padding: 8px 12px 8px 20px;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+}
+
+.header-inner {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nr-space-3);
+}
+
+.brand-container {
+  min-width: 0;
+}
+
+.brand-title {
+  font-size: var(--nr-text-lg);
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: var(--nr-text);
+  white-space: normal;
+  word-break: break-word;
+}
+
+.app-header .btn-icon-header {
+  width: var(--nr-touch-min);
+  height: var(--nr-touch-min);
+  min-width: var(--nr-touch-min);
+  min-height: var(--nr-touch-min);
+  border-radius: var(--nr-radius-md);
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--nr-text);
+  padding: 0;
+}
+
+.app-header .btn-icon-header:active {
+  transform: none;
+  background: var(--nr-surface);
+  color: var(--nr-text);
+}
+
+/* --- 主容器 --- */
+.main-content {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: var(--nr-space-4) var(--nr-space-4) 0;
+}
+
+body.view-wallet .main-content {
+  min-height: calc(100dvh - 64px);
+  display: flex;
+  flex-direction: column;
+}
+
+/* ==========================================================================
+   畫面 1：結帳畫面 (Wallet View — 對齊樣品 a-1)
+   ========================================================================== */
+.wallet-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.wallet-stage {
+  display: flex;
+  flex-direction: column;
+}
+
+.wallet-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.wallet-card-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+
+.wallet-card-name {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--nr-text);
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  word-break: break-word;
+  line-height: 1.35;
+}
+
+.wallet-balance-slot {
+  min-height: 0;
+  margin-top: 10px;
+  display: block;
+}
+
+.wallet-balance-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.wallet-balance {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--nr-space-2);
+  min-height: var(--nr-touch-min);
+  padding: 4px 0;
+  background: none;
+  border: 0;
+  color: var(--nr-text);
+  font-family: inherit;
+  font-size: var(--nr-text-xl);
+  font-weight: 800;
+  line-height: 1.25;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.wallet-balance.is-inexact {
+  color: var(--nr-warn);
+  font-size: var(--nr-text-xl);
+}
+
+[data-theme="light"] .wallet-balance.is-inexact {
+  color: var(--nr-warn);
+}
+
+.wallet-balance .nr-ic {
+  color: var(--nr-muted);
+}
+
+.wallet-balance-note {
+  font-size: var(--nr-text-sm);
+  font-weight: 600;
+  color: var(--nr-warn);
+  line-height: 1.4;
+}
+
+.wallet-item-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nr-space-2);
+  min-height: var(--nr-touch-min);
+  font-size: var(--nr-text-xl);
+  font-weight: 800;
+  color: var(--nr-warn);
+}
+
+.wallet-item-status.is-redeemed {
+  color: var(--nr-muted);
+}
+
+.wallet-dates {
+  font-size: var(--nr-text-sm);
+  color: var(--nr-muted);
+  margin-top: 2px;
+  line-height: 1.45;
+}
+
+/* 白色條碼框：白底黑條、左右白邊 >= 28px、條碼絕不被 CSS 縮放 */
+.wallet-barcode-box.clean-barcode-card {
+  margin-top: var(--nr-space-4);
+  background: var(--nr-barcode-bg);
+  color: var(--nr-barcode-fg);
+  border-radius: var(--nr-radius-lg);
+  padding: 24px 0 18px;
+  text-align: center;
+  cursor: zoom-in;
+  overflow: hidden;
+}
+
+.wallet-barcode-box .clean-barcode-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.wallet-barcode-box .clean-barcode-row::-webkit-scrollbar {
+  display: none;
+}
+
+/* 禁止 CSS 縮放條碼：維持 JsBarcode 原始像素寬高 (width=2.1, margin>=28) */
+.wallet-svg,
+.clean-svg {
+  width: auto;
+  height: auto;
+  max-width: none;
+  display: block;
+  margin: 0 auto;
+  flex: none;
+}
+
+.clean-svg.clean-svg-qr {
+  width: auto;
+  height: auto;
+  max-width: none;
+}
+
+.wallet-barcode-box .clean-digits {
+  font-family: var(--nr-font-mono);
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--nr-barcode-fg);
+  letter-spacing: 3px;
+  margin-top: 10px;
+  padding: 0 var(--nr-space-4);
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.wallet-barcode-box .clean-barcode-sep.wallet-sep {
+  height: 1px;
+  background: var(--nr-barcode-sep);
+  margin: 16px var(--nr-barcode-pad-x) 20px;
+  width: auto;
+}
+
+/* 詳情彈窗與全螢幕條碼也維持不縮放與左右安全白邊 */
+.cashier-barcode-box .clean-barcode-card {
+  background: var(--nr-barcode-bg);
+  color: var(--nr-barcode-fg);
+  border-radius: var(--nr-radius-lg);
+  padding: 18px 0 14px;
+}
+
+.cashier-barcode-box .clean-barcode-row {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.cashier-barcode-box .clean-barcode-footer {
+  padding: 8px var(--nr-space-4) 0;
+}
+
+.fs-barcode-block {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.fs-svg,
+.fs-svg-qr {
+  width: auto;
+  height: auto;
+  max-width: none;
+  display: block;
+  margin: 0 auto;
+}
+
+/* 結帳畫面操作鈕：全螢幕 / 詳情・紀錄 */
+.wallet-card-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: var(--nr-space-3);
+  margin-top: var(--nr-space-4);
+}
+
+.wallet-card-actions .nr-btn {
+  width: 100%;
+  min-height: var(--nr-btn-h);
+  height: auto;
+  white-space: normal;
+}
+
+/* 底部上一張 / 圓點 + 頁碼 / 下一張 */
+.wallet-nav {
+  margin-top: auto;
+  padding: 20px 0 calc(28px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nr-space-6);
+}
+
+.wallet-nav .wallet-nav-btn {
+  width: var(--nr-nav-btn);
+  height: var(--nr-nav-btn);
+  min-width: var(--nr-nav-btn);
+  min-height: var(--nr-nav-btn);
+  border-radius: var(--nr-radius-full);
+  border: 1px solid var(--nr-line);
+  background: transparent;
+  color: var(--nr-text);
+  display: inline-grid;
+  place-items: center;
+}
+
+.wallet-nav .wallet-nav-btn:hover,
+.wallet-nav .wallet-nav-btn:active {
+  background: var(--nr-surface);
+}
+
+.wallet-dots {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--nr-space-2);
+}
+
+.wallet-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--nr-dot);
+  border: 0;
+}
+
+.wallet-dot.active {
+  width: 24px;
+  border-radius: 4px;
+  background: var(--nr-accent);
+  border: 0;
+}
+
+.wallet-pos {
+  font-size: var(--nr-text-sm);
+  font-weight: 500;
+  color: var(--nr-muted);
+  margin-left: var(--nr-space-1);
+}
+
+/* 空狀態 (結帳畫面無卡) */
+.wallet-empty {
+  flex: 1;
+  justify-content: center;
+  padding: 40px var(--nr-space-3);
+  gap: var(--nr-space-3);
+}
+
+.wallet-empty .empty-icon {
+  color: var(--nr-muted);
+  margin-bottom: var(--nr-space-1);
+}
+
+.wallet-empty-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--nr-space-3);
+  width: 100%;
+  max-width: 420px;
+}
+
+.wallet-empty-actions .nr-btn {
+  width: 100%;
+}
+
+/* ==========================================================================
+   畫面 2：全部卡片 (List View — 對齊樣品 a-2)
+   ========================================================================== */
+.list-view {
+  display: flex;
+  flex-direction: column;
+}
+
+.list-view-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--nr-space-2);
+  margin: -4px 0 var(--nr-space-2);
+}
+
+.list-back-btn.btn-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--nr-touch-min);
+  padding: 0 var(--nr-space-2) 0 0;
+  color: var(--nr-accent);
+  font-size: var(--nr-text-base);
+  font-weight: 700;
+}
+
+[data-theme="light"] .list-back-btn.btn-link {
+  color: var(--nr-accent);
+}
+
+.list-view-title {
+  font-size: var(--nr-text-lg);
+  font-weight: 700;
+  color: var(--nr-text);
+}
+
+/* 統計區塊：單一平整卡片，無漸層無光暈 */
+.dashboard-card {
+  background: var(--nr-surface);
+  border: 1px solid var(--nr-line);
+  border-radius: var(--nr-radius-lg);
+  padding: 14px var(--nr-space-4);
+  margin-bottom: var(--nr-space-3);
+  box-shadow: none;
+}
+
+.dashboard-card::before {
+  display: none;
+}
+
+[data-theme="light"] .dashboard-card {
+  background: var(--nr-surface);
+  color: var(--nr-text);
+}
+
+[data-theme="light"] .dashboard-card .hero-label,
+[data-theme="light"] .dashboard-card .sub-stat-label {
+  color: var(--nr-muted);
+}
+
+[data-theme="light"] .dashboard-card .sub-stat-value {
+  color: var(--nr-text);
+}
+
+[data-theme="light"] .dashboard-card .hero-balance {
+  color: var(--nr-accent);
+}
+
+.dashboard-hero {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px var(--nr-space-3);
+  margin-bottom: 0;
+}
+
+.hero-label {
+  font-size: var(--nr-text-sm);
+  color: var(--nr-muted);
+  font-weight: 500;
+  margin-bottom: 0;
+}
+
+.hero-balance {
+  font-size: var(--nr-text-2xl);
+  font-weight: 800;
+  color: var(--nr-accent);
+  letter-spacing: 0;
+  text-shadow: none;
+  line-height: 1.2;
+}
+
+.hero-sub-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4.75rem, 1fr));
+  gap: var(--nr-space-2);
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--nr-line);
+}
+
+.sub-stat-value {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: var(--nr-text);
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+.sub-stat-label {
+  font-size: var(--nr-text-sm);
+  color: var(--nr-muted);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+/* 搜尋、排序、分頁控制列 */
+.controls-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: var(--nr-space-3);
+}
+
+.search-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nr-space-2);
+}
+
+.search-wrapper {
+  flex: 1 1 180px;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search-icon {
+  position: absolute;
+  left: var(--nr-space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--nr-muted);
+  display: inline-flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.search-input {
+  width: 100%;
+  min-height: var(--nr-touch-min);
+  padding: 10px 12px 10px 40px;
+  background: var(--nr-surface);
+  border: 1px solid var(--nr-line);
+  border-radius: var(--nr-radius-md);
+  color: var(--nr-text);
+  font-size: var(--nr-text-base);
+}
+
+.search-input::placeholder {
+  color: var(--nr-muted);
+}
+
+.sort-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+}
+
+.sort-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--nr-text);
+  display: inline-flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.sort-select {
+  min-height: var(--nr-touch-min);
+  padding: 10px 12px 10px 36px;
+  background: var(--nr-surface);
+  border: 1px solid var(--nr-line);
+  border-radius: var(--nr-radius-md);
+  color: var(--nr-text);
+  font-size: var(--nr-text-base);
+  font-weight: 500;
+  max-width: 100%;
+}
+
+/* 膠囊分頁 (無外層黑盒，相鄰按鈕至少隔 8px) */
+.filter-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--nr-space-2);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 2px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+[data-theme="light"] .filter-tabs {
+  background: transparent;
+}
+
+.filter-tabs .filter-tab {
+  flex: 0 0 auto;
+  min-height: var(--nr-touch-min);
+  min-width: var(--nr-touch-min);
+  padding: 8px 10px;
+  border-radius: var(--nr-radius-pill);
+  border: 1px solid var(--nr-line);
+  background: transparent;
+  color: var(--nr-muted);
+  font-size: var(--nr-text-base);
+  font-weight: 500;
+  box-shadow: none;
+}
+
+.filter-tabs .filter-tab.active {
+  background: var(--nr-accent);
+  border-color: var(--nr-accent);
+  color: var(--nr-on-accent);
+  font-weight: 700;
+  box-shadow: none;
+}
+
+.brand-tabs {
+  gap: var(--nr-space-2);
+}
+
+.brand-tab {
+  min-height: var(--nr-touch-min);
+  padding: 8px 14px;
+  border-radius: var(--nr-radius-pill);
+  border: 1px solid var(--nr-line);
+  background: transparent;
+  color: var(--nr-muted);
+  font-size: var(--nr-text-sm);
+  font-weight: 600;
+}
+
+.brand-tab.active {
+  background: var(--nr-accent);
+  border-color: var(--nr-accent);
+  color: var(--nr-on-accent);
+}
+
+/* 精簡卡片列表 (無彩條、無陰影、不截字) */
+.cards-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nr-space-2);
+  padding-bottom: var(--nr-space-5);
+}
+
+.card-item.card-compact {
+  background: var(--nr-surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid var(--nr-line);
+  border-radius: var(--nr-radius-md);
+  padding: 12px 14px;
+  min-height: 72px;
+  box-shadow: none;
+  overflow: visible;
+  transition: background-color var(--nr-ease), border-color var(--nr-ease);
+}
+
+.card-item.card-compact:hover {
+  background: var(--nr-surface-hover);
+  border-color: var(--nr-line);
+}
+
+.card-item.card-compact:active {
+  transform: none;
+  background: var(--nr-surface-hover);
+}
+
+.card-compact-body {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.card-compact-left {
+  flex: 1 1 160px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.card-compact-left .card-title-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--nr-space-2);
+}
+
+.card-compact-left .card-name-text {
+  font-size: var(--nr-text-md);
+  font-weight: 700;
+  color: var(--nr-text);
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  word-break: break-word;
+  line-height: 1.35;
+}
+
+.card-compact-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 5px;
+  font-size: var(--nr-text-xs);
+  color: var(--nr-muted);
+  line-height: 1.4;
+}
+
+.code-tail {
+  font-family: var(--nr-font-mono);
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  color: var(--nr-muted);
+}
+
+.card-date-inline {
+  color: var(--nr-muted);
+}
+
+.card-note-snippet {
+  font-size: var(--nr-text-xs);
+  color: var(--nr-muted);
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  max-width: none;
+  word-break: break-word;
+}
+
+.card-compact-right {
+  flex: 0 0 auto;
+  margin-left: auto;
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.card-compact-right .balance-value {
+  font-size: var(--nr-text-lg);
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.card-compact-right .balance-value.text-active {
+  color: var(--nr-text);
+}
+
+.card-compact-right .balance-value.text-inexact {
+  color: var(--nr-warn);
+}
+
+.card-compact-right .balance-value.text-depleted {
+  color: var(--nr-muted);
+}
+
+.card-compact-right .balance-max-tag {
+  font-size: var(--nr-text-xs);
+  font-weight: 700;
+  margin-right: 3px;
+  color: inherit;
+}
+
+.card-compact-right .facevalue-mini {
+  width: auto;
+  font-size: var(--nr-text-xs);
+  color: var(--nr-muted);
+  line-height: 1.35;
+}
+
+.card-compact-right .balance-bar-container {
+  width: 88px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--nr-track);
+  margin-top: 4px;
+}
+
+.card-compact-right .balance-bar-fill {
+  background: var(--nr-accent);
+  border-radius: 2px;
+}
+
+.card-item-badge {
+  font-size: var(--nr-text-md);
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.card-item-badge.is-pending {
+  color: var(--nr-warn);
+}
+
+.card-item-badge.is-redeemed {
+  color: var(--nr-muted);
+}
+
+.card-depleted {
+  opacity: 0.72;
+  filter: none;
+}
+
+.empty-state {
+  background: var(--nr-surface);
+  border: 1px dashed var(--nr-line);
+  border-radius: var(--nr-radius-lg);
+}
+
+.empty-state .empty-icon {
+  color: var(--nr-muted);
+}
+
+/* 底部加卡列 (全部卡片畫面) */
+.bottom-dock {
+  background: var(--nr-bg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-top: 1px solid var(--nr-line);
+  padding: var(--nr-space-3) var(--nr-space-4) calc(20px + env(safe-area-inset-bottom, 0px));
+}
+
+[data-theme="light"] .bottom-dock {
+  background: var(--nr-bg);
+}
+
+.dock-inner {
+  max-width: 720px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.bottom-dock .btn-scan-main {
+  background: var(--nr-accent);
+  color: var(--nr-on-accent);
+  border: 1px solid var(--nr-accent);
+  border-radius: var(--nr-radius-md);
+  min-height: var(--nr-btn-h);
+  padding: 10px 14px;
+  font-size: var(--nr-text-md);
+  font-weight: 700;
+  box-shadow: none;
+  white-space: normal;
+}
+
+.bottom-dock .btn-scan-main:active {
+  transform: none;
+  opacity: 0.9;
+}
+
+.bottom-dock .btn-manual-main {
+  background: var(--nr-surface);
+  color: var(--nr-text);
+  border: 1px solid var(--nr-line);
+  border-radius: var(--nr-radius-md);
+  min-height: var(--nr-btn-h);
+  padding: 10px 14px;
+  font-size: var(--nr-text-md);
+  font-weight: 700;
+  white-space: normal;
+}
+
+/* --- 詳情彈窗內的「這次花多少」補記區 (從結帳畫面移入) --- */
+#card-detail-modal .usage-prompt {
+  margin-bottom: 18px;
+  background: rgba(245, 184, 75, 0.1);
+  border: 1px solid var(--nr-warn);
+  border-radius: var(--nr-radius-md);
+  padding: 12px;
+  gap: var(--nr-space-2);
+}
+
+[data-theme="light"] #card-detail-modal .usage-prompt {
+  background: #FFFBEB;
+  border-color: var(--nr-warn);
+}
+
+#card-detail-modal .usage-prompt-row {
+  gap: var(--nr-space-2);
+}
+
+#card-detail-modal .usage-chip {
+  min-height: var(--nr-touch-min);
+  padding: 8px 12px;
+  border-radius: var(--nr-radius-md);
+  border: 1px solid var(--nr-line);
+  background: var(--nr-surface);
+  color: var(--nr-text);
+  font-size: var(--nr-text-sm);
+}
+
+#card-detail-modal .usage-chip-amount {
+  border-color: var(--nr-accent);
+  flex: 1 1 68px;
+}
+
+#card-detail-modal .usage-chip-primary {
+  background: var(--nr-accent);
+  border-color: var(--nr-accent);
+  color: var(--nr-on-accent);
+}
+
+#card-detail-modal .usage-skip-all {
+  min-height: var(--nr-touch-min);
+  padding: 8px 4px;
+  font-size: var(--nr-text-sm);
+  color: var(--nr-muted);
+}
+
+/* --- 第二段未重做對話框的基礎可讀性保障 (對比 >= 4.5:1) --- */
+.modal-overlay {
+  background: var(--nr-scrim);
+}
+
+.btn-primary {
+  background: var(--nr-accent);
+  color: var(--nr-on-accent);
+  border: 1px solid var(--nr-accent);
+  border-radius: var(--nr-radius-md);
+  min-height: var(--nr-touch-min);
+  box-shadow: none;
+}
+
+.btn-confirm-deduct {
+  background: var(--nr-accent);
+  color: var(--nr-on-accent);
+  min-height: var(--nr-touch-min);
+}
+
+.btn-close-sheet {
+  min-width: var(--nr-touch-min);
+  min-height: var(--nr-touch-min);
+  border-radius: var(--nr-radius-md);
+  background: transparent;
+  border: 1px solid var(--nr-line);
+  color: var(--nr-text);
+}
+
+.btn-danger-action,
+.btn-settings-danger {
+  background: var(--nr-danger-bg);
+  border-color: var(--nr-danger-line);
+  color: var(--nr-danger);
+}
+
+.sheet-content,
+.backup-modal-content,
+.repair-modal-content,
+.app-menu-sheet {
+  background: var(--nr-surface);
+  border-color: var(--nr-line);
+  box-shadow: none;
+}
+
+.app-menu-item {
+  background: var(--nr-bg);
+  border-color: var(--nr-line);
+  min-height: 52px;
+}
+
+.balance-editor-panel,
+.settings-section,
+.repair-section-card,
+.history-item,
+.confirm-modal-message,
+.album-result-row {
+  background: var(--nr-bg);
+  border: 1px solid var(--nr-line);
+}
+
+[data-theme="light"] .balance-editor-panel,
+[data-theme="light"] .settings-section,
+[data-theme="light"] .repair-section-card,
+[data-theme="light"] .history-item,
+[data-theme="light"] .confirm-modal-message,
+[data-theme="light"] .album-result-row,
+[data-theme="light"] .app-menu-item {
+  background: var(--nr-bg);
+}
+
+.spend-input,
+.settings-input,
+.repair-input {
+  background: var(--nr-surface);
+  color: var(--nr-text);
+  border: 1px solid var(--nr-line);
+  min-height: var(--nr-touch-min);
+}
+
+.chip-btn.active {
+  background: var(--nr-accent);
+  border-color: var(--nr-accent);
+  color: var(--nr-on-accent);
+}
+
+.toast-pill {
+  background: var(--nr-surface);
+  color: var(--nr-text);
+  border: 1px solid var(--nr-line);
+  box-shadow: none;
+}
+
+.toast-action-btn {
+  background: var(--nr-accent);
+  color: var(--nr-on-accent);
+  min-height: 44px;
+}
+
+/* --- 響應式：Fold 內螢幕 (>= 700px) --- */
+@media (min-width: 700px) {
+  .main-content,
+  .header-inner,
+  .dock-inner {
+    max-width: 820px;
+  }
+
+  .wallet-view {
+    max-width: 560px;
+    width: 100%;
+    margin: 0 auto;
+  }
+
+  .cards-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--nr-space-3);
+  }
+
+  .empty-state {
+    grid-column: 1 / -1;
+  }
+}
+
+/* --- 響應式：Fold 外螢幕 (<= 360px) --- */
+@media (max-width: 360px) {
+  .app-header {
+    padding: 8px 10px 8px 14px;
+  }
+
+  .main-content {
+    padding: var(--nr-space-3) var(--nr-space-3) 0;
+  }
+
+  .wallet-barcode-box .clean-digits {
+    font-size: 1.0625rem;
+    letter-spacing: 2px;
+  }
+
+  .hero-sub-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .dock-inner {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--nr-space-2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

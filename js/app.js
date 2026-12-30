@@ -721,17 +721,19 @@ class AppController {
     });
 
     if (cards.length === 0) {
+      const iconFn = typeof window.nrIcon === 'function' ? window.nrIcon : () => '';
       container.innerHTML = `
         <div class="empty-state">
-          <div class="empty-icon">💳</div>
+          <div class="empty-icon" aria-hidden="true">${iconFn('card', 40)}</div>
           <div class="empty-title">目前沒有符合的卡片或商品券</div>
           <div class="empty-desc">${this.searchQuery ? '請嘗試更換搜尋關鍵字' : '點擊下方按鈕開始批次掃描或手動新增！'}</div>
-          <button type="button" class="btn-primary" data-action="empty-scan">⚡ 立即掃描</button>
+          <button type="button" class="nr-btn nr-btn-primary" data-action="empty-scan">${iconFn('scan', 20)}<span>立即掃描</span></button>
         </div>
       `;
       return;
     }
 
+    const iconFn = typeof window.nrIcon === 'function' ? window.nrIcon : () => '';
     container.innerHTML = cards.map(card => {
       const isItem = card.cardType === 'item';
       const isDepleted = card.status === 'depleted';
@@ -742,40 +744,47 @@ class AppController {
       const isDual = Boolean(card.code2);
       const brand = window.cardStorage.getCardBrand(card);
       const isDefault711 = brand.id === (window.DEFAULT_BRAND || '711');
-      const stripeStyle = isDefault711 ? '' : `style="background: ${this.escapeHTML(brand.color)};"`;
+      const chipStyle = isDefault711 ? '' : ` style="border-color: ${this.escapeHTML(brand.color)};"`;
       const unrecorded = (!isItem && typeof countUnrecordedUses === 'function') ? countUnrecordedUses(card) : 0;
-      const datesText = typeof walletDatesText === 'function' ? walletDatesText(card) : '';
+      const lastUsed = typeof getCardLastUsedAt === 'function' ? getCardLastUsedAt(card) : '';
+      const addedAt = typeof getCardAddedAt === 'function' ? getCardAddedAt(card) : '';
+      const formatDay = typeof walletFormatDay === 'function' ? walletFormatDay : () => '';
+      let datePart = '';
+      if (isItem) {
+        if (addedAt) datePart = `加入 ${formatDay(addedAt, { withYear: true })}`;
+      } else if (lastUsed) {
+        datePart = `上次使用 ${formatDay(lastUsed)}`;
+      } else {
+        datePart = '還沒用過';
+      }
+      const faceText = `面額 $${Number(card.faceValue || 0).toLocaleString()}${unrecorded > 0 ? `・${unrecorded} 次沒記` : ''}`;
 
       return `
         <div class="card-item card-compact ${isDepleted ? 'card-depleted' : ''}" data-card-id="${safeId}" role="button" tabindex="0">
-          <div class="card-top-stripe" ${stripeStyle}></div>
           <div class="card-compact-body">
             <div class="card-compact-left">
               <div class="card-title-group">
-                <span class="card-brand-badge" style="background: ${this.escapeHTML(brand.color)};">${this.escapeHTML(brand.label)}</span>
+                <span class="nr-chip"${chipStyle}>${this.escapeHTML(brand.label)}</span>
                 <span class="card-name-text">${this.escapeHTML(card.name)}</span>
               </div>
-              <div class="card-compact-meta">
+              <div class="card-compact-meta nr-num">
                 <span class="code-tail">${this.escapeHTML(tail4)}</span>
-                ${isDual ? '<span class="badge-dual-tag">雙段</span>' : ''}
-                ${(card.photoUrl || card.hasPhoto) ? '<span class="badge-dual-tag badge-photo-tag">📷</span>' : ''}
-                ${card.note ? `<span class="card-note-snippet">${this.escapeHTML(card.note)}</span>` : ''}
+                ${isDual ? '<span class="nr-tag">雙段</span>' : ''}
+                ${(card.photoUrl || card.hasPhoto) ? `<span class="nr-tag nr-tag-icon" aria-label="有照片">${iconFn('photo', 14)}</span>` : ''}
+                ${datePart ? `<span class="card-date-inline">・${this.escapeHTML(datePart)}</span>` : ''}
               </div>
-              ${datesText ? `<div class="card-dates-mini">${this.escapeHTML(datesText)}</div>` : ''}
+              ${card.note ? `<div class="card-note-snippet">${this.escapeHTML(card.note)}</div>` : ''}
             </div>
             <div class="card-compact-right">
               ${isItem ? `
-                <span class="card-status-pill ${isDepleted ? 'status-depleted' : 'status-active'}">
-                  ${card.isRedeemed ? '✔ 已兌換' : '🎁 待兌換'}
-                </span>
+                <div class="card-item-badge ${isDepleted ? 'is-redeemed' : 'is-pending'}">
+                  ${card.isRedeemed ? '已兌換' : '待兌換'}
+                </div>
               ` : `
-                <div class="balance-value ${isDepleted ? 'text-depleted' : 'text-active'}">${unrecorded > 0 ? '<span class="balance-max-tag">最多</span>' : ''}$${Number(card.balance || 0).toLocaleString()}</div>
-                ${unrecorded > 0 ? `<div class="unrecorded-mini">有 ${unrecorded} 次沒記</div>` : ''}
-                <div class="facevalue-mini">
-                  <span>面額 $${Number(card.faceValue || 0).toLocaleString()}</span>
-                  <div class="balance-bar-container">
-                    <div class="balance-bar-fill" style="width: ${percent}%;"></div>
-                  </div>
+                <div class="balance-value nr-num ${isDepleted ? 'text-depleted' : (unrecorded > 0 ? 'text-inexact' : 'text-active')}">${unrecorded > 0 ? '<small class="balance-max-tag">最多</small>' : ''}$${Number(card.balance || 0).toLocaleString()}</div>
+                <div class="facevalue-mini nr-num">${this.escapeHTML(faceText)}</div>
+                <div class="balance-bar-container">
+                  <div class="balance-bar-fill" style="width: ${percent}%;"></div>
                 </div>
               `}
             </div>

@@ -15,6 +15,31 @@ const WALLET_TICK_MS = 1000;
 const WALLET_NEW_SESSION_AFTER_MS = 60 * 1000;
 const WALLET_PROMPT_SWITCH_GUARD_MS = 600;
 
+// 2px 線條 SVG 圖示組 (離線內建，與樣品共用同一套路徑)
+const NR_ICONS = {
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  left: '<path d="M15 18l-6-6 6-6"/>',
+  right: '<path d="M9 18l6-6-6-6"/>',
+  expand: '<path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  pencil: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/>',
+  back: '<path d="M15 18l-6-6 6-6"/>',
+  sort: '<path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/>',
+  gift: '<rect x="3" y="8" width="18" height="13" rx="1"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1.5S9 8 12 8zM12 8c2-4 6-4 6-1.5S15 8 12 8z"/>',
+  card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>',
+  photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 15l-5-5-7 7"/>',
+  check: '<path d="M5 13l4 4L19 7"/>'
+};
+
+function nrIcon(name, size = 20) {
+  const path = NR_ICONS[name] || '';
+  return `<svg class="nr-ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+}
+if (typeof window !== 'undefined') window.nrIcon = nrIcon;
+
 function walletEsc(str) {
   if (typeof window !== 'undefined' && window.app && typeof window.app.escapeHTML === 'function') {
     return window.app.escapeHTML(str);
@@ -232,6 +257,8 @@ class WalletView {
 
     const brand = window.cardStorage.getCardBrand(card);
     const isItem = card.cardType === 'item';
+    const isDefault711 = brand.id === (window.DEFAULT_BRAND || '711');
+    const chipStyle = isDefault711 ? '' : ` style="border-color: ${walletEsc(brand.color)};"`;
     const presenter = window.barcodePresenter;
     const fmtCode = (c) => presenter ? presenter.formatCardCode(c) : c;
     const isQR = typeof normalizeBarcodeFormat === 'function' && normalizeBarcodeFormat(card.format) === 'QR';
@@ -240,19 +267,22 @@ class WalletView {
     stage.innerHTML = `
       <article class="wallet-card" data-card-id="${walletEsc(card.id)}">
         <div class="wallet-card-head">
-          <span class="card-brand-badge" style="background: ${walletEsc(brand.color)};">${walletEsc(brand.label)}</span>
+          <span class="nr-chip"${chipStyle}>${walletEsc(brand.label)}</span>
           <span class="wallet-card-name">${walletEsc(card.name || '')}</span>
         </div>
         <div class="wallet-balance-slot">
           ${isItem
-            ? `<div class="wallet-item-status">🎁 ${card.isRedeemed ? '已兌換' : '待兌換'}</div>`
-            : '<button type="button" class="wallet-balance" data-wallet-action="edit-balance" title="點一下改成正確餘額"></button>'}
+            ? `<div class="wallet-item-status ${card.isRedeemed ? 'is-redeemed' : ''}">${nrIcon('gift', 22)}<span>${card.isRedeemed ? '已兌換' : '待兌換'}</span></div>`
+            : `<div class="wallet-balance-block">
+                <button type="button" class="wallet-balance nr-num" data-wallet-action="edit-balance" title="點一下改成正確餘額"></button>
+                <div class="wallet-balance-note" data-wallet-balance-note hidden></div>
+              </div>`}
         </div>
-        <div class="wallet-dates" data-wallet-dates></div>
+        <div class="wallet-dates nr-num" data-wallet-dates></div>
         <div class="wallet-barcode-box clean-barcode-card" data-wallet-action="fullscreen" title="點一下全螢幕出示">
           <div class="clean-barcode-row">
             <svg id="wallet-svg-1" class="${svgClass}"></svg>
-            <div class="clean-digits">${walletEsc(fmtCode(code1))}</div>
+            <div class="clean-digits nr-num">${walletEsc(fmtCode(code1))}</div>
           </div>
           ${code2 ? `
           <div class="clean-barcode-sep wallet-sep"></div>
@@ -262,16 +292,16 @@ class WalletView {
           </div>` : ''}
         </div>
         <div class="wallet-card-actions">
-          <button type="button" class="btn-sheet-action btn-secondary-action" data-wallet-action="fullscreen">⛶ 全螢幕</button>
-          <button type="button" class="btn-sheet-action btn-secondary-action" data-wallet-action="detail">📋 詳情・紀錄</button>
+          <button type="button" class="nr-btn" data-wallet-action="fullscreen">${nrIcon('expand', 20)}<span>全螢幕</span></button>
+          <button type="button" class="nr-btn" data-wallet-action="detail">${nrIcon('info', 20)}<span>詳情・紀錄</span></button>
         </div>
       </article>
     `;
 
     if (presenter) {
       if (code2) {
-        presenter.renderBarcode('#wallet-svg-1', code1, card.format, 62);
-        presenter.renderBarcode('#wallet-svg-2', code2, 'CODE128', 54);
+        presenter.renderBarcode('#wallet-svg-1', code1, card.format, 70);
+        presenter.renderBarcode('#wallet-svg-2', code2, 'CODE128', 62);
       } else {
         presenter.renderBarcode('#wallet-svg-1', code1, card.format, 80);
       }
@@ -287,11 +317,19 @@ class WalletView {
     const stage = document.getElementById('wallet-stage');
     if (!card || !stage) return;
     const balBtn = stage.querySelector('.wallet-balance');
+    const balNote = stage.querySelector('[data-wallet-balance-note]');
     if (balBtn) {
       const info = getBalanceInfo(card);
-      balBtn.textContent = getBalanceLabel(card);
+      const mainText = info.exact
+        ? `剩 ${walletFormatMoney(info.balance)}`
+        : `最多剩 ${walletFormatMoney(info.balance)}`;
+      balBtn.innerHTML = `<span>${walletEsc(mainText)}</span>${nrIcon('pencil', 18)}`;
       balBtn.classList.toggle('is-inexact', !info.exact);
       balBtn.setAttribute('aria-label', `${getBalanceLabel(card)}，點一下改成正確餘額`);
+      if (balNote) {
+        balNote.textContent = info.exact ? '' : `有 ${info.unrecorded} 次沒記，點餘額可改正確`;
+        balNote.hidden = info.exact;
+      }
     }
     const datesEl = stage.querySelector('[data-wallet-dates]');
     if (datesEl) {
@@ -310,9 +348,10 @@ class WalletView {
     const idx = Math.max(0, this.order.findIndex(c => c.id === this.currentId));
     if (total <= 7) {
       dots.innerHTML = this.order.map((c, i) => `<span class="wallet-dot ${i === idx ? 'active' : ''}"></span>`).join('')
+        + `<span class="wallet-pos nr-num">${idx + 1} / ${total}</span>`
         + `<span class="sr-only">第 ${idx + 1} 張，共 ${total} 張</span>`;
     } else {
-      dots.textContent = `${idx + 1} / ${total}`;
+      dots.innerHTML = `<span class="wallet-pos nr-num">${idx + 1} / ${total}</span>`;
     }
   }
 
@@ -358,16 +397,20 @@ class WalletView {
     return Boolean(this._fullscreenFromWallet && fs && fs.classList.contains('active'));
   }
 
-  // ===== 事後補記 =====
+  // ===== 事後補記 (已移至詳情・紀錄中顯示，不在結帳畫面主動跳出) =====
 
-  getPending() {
+  getPending(preferredCardId = null) {
+    if (preferredCardId) {
+      return window.cardStorage.getPendingUses().filter(p => p.cardId === preferredCardId);
+    }
     return window.cardStorage.getPendingUses(this.sessionStartedAt);
   }
 
-  renderPrompt() {
+  renderPrompt(preferredCardId = null) {
     const box = document.getElementById('usage-prompt');
     if (!box) return;
-    const pending = this.getPending();
+    const activeDetailId = preferredCardId || (window.barcodePresenter && window.barcodePresenter.currentCard ? window.barcodePresenter.currentCard.id : null);
+    const pending = this.getPending(activeDetailId);
     if (pending.length === 0) {
       box.hidden = true;
       box.innerHTML = '';
@@ -382,7 +425,7 @@ class WalletView {
       return;
     }
     const amounts = window.cardStorage.getQuickAmounts();
-    const showName = this.order.length > 1 || cardId !== this.currentId;
+    const showName = !activeDetailId && (this.order.length > 1 || cardId !== this.currentId);
     const more = pending.length - 1;
 
     // 剛回答完換成下一筆時，短暫不接受點擊：連點兩下的第二下才不會落在新的一筆上、把它也扣掉
@@ -467,9 +510,15 @@ class WalletView {
         msg = `已記為不記得，${getBalanceLabel(card)}`;
       }
       window.app?.refreshUI();
+      if (window.barcodePresenter && window.barcodePresenter.currentCard) {
+        window.barcodePresenter.openModal(window.barcodePresenter.currentCard.id);
+      }
       window.app?.showActionToast('✅ ' + msg, '復原', async () => {
         await window.cardStorage.undoUsageAnswer(cardId, usageId, res.previousStatus);
         window.app?.refreshUI();
+        if (window.barcodePresenter && window.barcodePresenter.currentCard) {
+          window.barcodePresenter.openModal(window.barcodePresenter.currentCard.id);
+        }
         window.app?.showToast('↩️ 已復原', 'info');
       });
     } catch (err) {
@@ -480,10 +529,14 @@ class WalletView {
   }
 
   async skipAll() {
-    const count = await window.cardStorage.skipAllPendingUses(this.sessionStartedAt);
+    const activeDetailId = window.barcodePresenter && window.barcodePresenter.currentCard ? window.barcodePresenter.currentCard.id : null;
+    const count = await window.cardStorage.skipAllPendingUses(activeDetailId ? undefined : this.sessionStartedAt);
     this.customOpen = false;
     this.afterPromptHandled();
     window.app?.refreshUI();
+    if (activeDetailId && window.barcodePresenter) {
+      window.barcodePresenter.openModal(activeDetailId);
+    }
     if (count > 0) window.app?.showToast(`已略過 ${count} 筆，餘額會標示「最多剩」，可隨時點餘額改正確`, 'info');
   }
 

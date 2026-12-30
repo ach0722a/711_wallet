@@ -83,8 +83,8 @@ class BarcodePresenter {
 
     const normalizedFmt = normalizeBarcodeFormat(format);
     const barWidth = options.width || 2.1;
-    // ISO/IEC 15417 要求左右 Quiet Zone 至少 10X (2.1 * 10 = 21 -> 設 24px 保留安全餘裕)
-    const quietMargin = Math.max(options.margin || 24, Math.ceil(barWidth * 10) + 2);
+    // 左右白邊至少 28px (且滿足 ISO/IEC 15417 >= 10X Quiet Zone)
+    const quietMargin = Math.max(options.margin || 28, 28, Math.ceil(barWidth * 10) + 2);
 
     // QR Code 改用本地 qrcode-generator 產出標準向量 QR
     if (normalizedFmt === 'QR') {
@@ -241,6 +241,9 @@ class BarcodePresenter {
     }
 
     this.renderPresenterContent();
+    if (typeof window !== 'undefined' && window.walletView && typeof window.walletView.renderPrompt === 'function') {
+      window.walletView.renderPrompt(card.id);
+    }
     this.renderUsageList(card);
     this.renderHistoryList(card.history || []);
 
